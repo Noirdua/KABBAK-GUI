@@ -14,6 +14,7 @@
   const textReferenceOccurrencesCache = new Map();
   const textReferenceSearchCache = new Map();
   const textSearchCache = new Map();
+  const tarotCommentaryCache = new Map();
   const MAX_SEARCH_CACHE_ENTRIES = 64;
   const MAX_SECTION_CACHE_ENTRIES = 128;
   const NOW_SNAPSHOT_MIN_INTERVAL_MS = 5 * 60 * 1000;
@@ -368,8 +369,9 @@
     textSectionCache.clear();
     textReferenceCache.clear();
     textReferenceOccurrencesCache.clear();
-    textReferenceSearchCache.clear();
-    textSearchCache.clear();
+      textReferenceSearchCache.clear();
+      textSearchCache.clear();
+      tarotCommentaryCache.clear();
     nowSnapshotCache = {
       geoKey: "",
       fetchedAtMs: 0,
@@ -587,6 +589,25 @@
       arcana: filters?.arcana,
       suit: filters?.suit
     }));
+  }
+
+  async function loadTarotCardCommentaries(cardId, forceRefresh = false) {
+    const normalizedCardId = String(cardId || "").trim();
+    if (!normalizedCardId) {
+      return { cardId: "", count: 0, collections: [] };
+    }
+
+    if (!forceRefresh && tarotCommentaryCache.has(normalizedCardId)) {
+      return tarotCommentaryCache.get(normalizedCardId);
+    }
+
+    const request = fetchJson(buildApiUrl(`/api/v1/tarot/cards/${encodeURIComponent(normalizedCardId)}/commentaries`))
+      .catch((error) => {
+        tarotCommentaryCache.delete(normalizedCardId);
+        throw error;
+      });
+    tarotCommentaryCache.set(normalizedCardId, request);
+    return request;
   }
 
   async function pullTarotSpread(spreadId, options = {}) {
@@ -1585,6 +1606,7 @@
     loadQuizCategories,
     loadQuizTemplates,
     loadTarotCards,
+    loadTarotCardCommentaries,
     loadReferenceData,
     loadMagickManifest,
     loadMagickDataset,

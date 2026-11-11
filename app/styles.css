@@ -536,6 +536,129 @@
       -webkit-backdrop-filter: blur(12px);
       backdrop-filter: blur(12px);
     }
+    .tt-lb-commentary-panel {
+      min-height: 0;
+    }
+    .tt-lb-commentary-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex: 0 0 auto;
+    }
+    .tt-lb-commentary-title {
+      color: var(--tt-text-bright);
+      font: 700 13px/1.3 sans-serif;
+    }
+    .tt-lb-commentary-close {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border: 1px solid var(--tt-border);
+      border-radius: 999px;
+      background: transparent;
+      color: var(--tt-text);
+      font: 600 18px/1 sans-serif;
+      cursor: pointer;
+      flex: 0 0 auto;
+    }
+    .tt-lb-commentary-close:hover {
+      border-color: var(--tt-accent);
+      color: var(--tt-text-bright);
+    }
+    .tt-lb-commentary-body {
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      gap: 18px;
+      min-height: 0;
+      overflow-y: auto;
+      padding-right: 6px;
+      overscroll-behavior: contain;
+    }
+    .tt-lb-commentary-collection {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .tt-lb-commentary-collection-title {
+      color: var(--tt-text-bright);
+      font: 700 13px/1.3 sans-serif;
+    }
+    .tt-lb-commentary-meta,
+    .tt-lb-commentary-description,
+    .tt-lb-commentary-kind,
+    .tt-lb-commentary-source {
+      color: var(--tt-text-muted);
+      font: 500 11px/1.4 sans-serif;
+      overflow-wrap: anywhere;
+    }
+    .tt-lb-commentary-description {
+      font-size: 12px;
+    }
+    .tt-lb-commentary-hint {
+      color: var(--tt-text-muted);
+      font: 600 10px/1.4 sans-serif;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .tt-lb-commentary-entry {
+      display: block;
+      padding-top: 12px;
+      border-top: 1px solid color-mix(in srgb, var(--tt-border) 65%, transparent);
+    }
+    .tt-lb-commentary-entry:first-of-type {
+      padding-top: 4px;
+      border-top: 0;
+    }
+    .tt-lb-commentary-entry > summary {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 4px 8px;
+      cursor: pointer;
+      list-style: none;
+    }
+    .tt-lb-commentary-entry > summary::-webkit-details-marker {
+      display: none;
+    }
+    .tt-lb-commentary-entry > summary::before {
+      content: "▸";
+      flex: 0 0 auto;
+      color: var(--tt-text-muted);
+      font-size: 11px;
+      line-height: 1;
+    }
+    .tt-lb-commentary-entry[open] > summary::before {
+      content: "▾";
+    }
+    .tt-lb-commentary-entry-title {
+      color: var(--tt-text-bright);
+      font: 700 14px/1.3 sans-serif;
+    }
+    .tt-lb-commentary-kind {
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .tt-lb-commentary-text {
+      max-height: min(46vh, 420px);
+      margin-top: 8px;
+      overflow-y: auto;
+      color: var(--tt-text);
+      font: 400 14px/1.75 sans-serif;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+    .tt-lb-commentary-source a {
+      color: var(--tt-accent-soft);
+      text-decoration: none;
+    }
+    .tt-lb-commentary-source a:hover {
+      text-decoration: underline;
+    }
     .tt-lb-row {
       display: flex;
       flex-wrap: wrap;
@@ -5008,6 +5131,95 @@
       font-size: 12px;
       text-transform: uppercase;
       letter-spacing: 0.04em;
+    }
+    .tarot-commentary-card {
+      margin-top: 12px;
+    }
+    .tarot-commentary-card[hidden] { display: none; }
+    .tarot-commentary-count {
+      margin-left: 6px;
+      color: var(--tt-text-muted);
+      font-weight: 400;
+    }
+    .tarot-commentary-list {
+      display: grid;
+      gap: 12px;
+    }
+    .tarot-commentary-collection {
+      border-top: 1px solid var(--tt-border);
+      padding-top: 10px;
+    }
+    .tarot-commentary-collection:first-child {
+      border-top: 0;
+      padding-top: 0;
+    }
+    .tarot-commentary-summary {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 4px 10px;
+      cursor: pointer;
+      list-style: none;
+    }
+    .tarot-commentary-summary::-webkit-details-marker {
+      display: none;
+    }
+    .tarot-commentary-summary::before {
+      content: "▸";
+      color: var(--tt-text-muted);
+      font-size: 11px;
+      line-height: 1;
+    }
+    .tarot-commentary-collection[open] > .tarot-commentary-summary::before {
+      content: "▾";
+    }
+    .tarot-commentary-collection-title {
+      color: var(--tt-text-soft);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .tarot-commentary-meta {
+      color: var(--tt-text-muted);
+      font-size: 12px;
+    }
+    .tarot-commentary-description {
+      margin-top: 6px;
+      color: var(--tt-text-muted);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .tarot-commentary-entry {
+      margin-top: 10px;
+    }
+    .tarot-commentary-entry + .tarot-commentary-entry {
+      border-top: 1px dashed var(--tt-border);
+      padding-top: 10px;
+    }
+    .tarot-commentary-entry-title {
+      margin: 0 0 4px;
+      color: var(--tt-text-soft);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .tarot-commentary-body {
+      margin: 0;
+      color: var(--tt-text-softer);
+      font-size: 13px;
+      line-height: 1.65;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+    .tarot-commentary-source {
+      margin-top: 6px;
+      color: var(--tt-text-muted);
+      font-size: 11px;
+    }
+    .tarot-commentary-source a {
+      color: var(--tt-accent-soft);
+      text-decoration: none;
+    }
+    .tarot-commentary-source a:hover {
+      text-decoration: underline;
     }
     .tarot-kab-path-row {
       display: flex;

@@ -13,6 +13,12 @@
   let helpListEl = null;
   let compareButtonEl = null;
   let deckCompareButtonEl = null;
+  let commentaryButtonEl = null;
+  let commentaryRowEl = null;
+  let commentaryPanelEl = null;
+  let commentaryPanelTitleEl = null;
+  let commentaryPanelBodyEl = null;
+  let commentaryPanelCloseButtonEl = null;
   let mobileInfoButtonEl = null;
   let mobileInfoPrimaryTabEl = null;
   let mobileInfoSecondaryTabEl = null;
@@ -64,6 +70,12 @@
   let suppressDeckCompareToggleUntil = 0;
   let primaryImageRequestToken = 0;
   let overlayImageRequestToken = 0;
+  let commentaryPayload = null;
+  let commentaryCardId = "";
+  let commentaryLoading = false;
+  let commentaryRequestToken = 0;
+  let commentaryPayloadVersion = 0;
+  let commentaryRenderedKey = "";
 
   const LIGHTBOX_ZOOM_SCALE = 6.66;
   const LIGHTBOX_ZOOM_STEP = 0.1;
@@ -102,6 +114,7 @@
     helpOpen: false,
     primaryRotated: false,
     overlayRotated: false,
+    commentaryMode: false,
     originRect: null,
     onClose: null,
     mobileInfoOpen: false,
@@ -117,6 +130,18 @@
   function hasSecondaryCard() {
     return Boolean(lightboxState.secondaryCard?.src);
   }
+
+  document.addEventListener("connection:updated", () => {
+    commentaryPayload = null;
+    commentaryCardId = "";
+    commentaryLoading = false;
+    commentaryRequestToken += 1;
+    commentaryPayloadVersion += 1;
+    commentaryRenderedKey = "";
+    if (overlayEl && typeof overlayEl.applyComparePresentation === "function") {
+      overlayEl.applyComparePresentation();
+    }
+  });
 
   function isCompactLightboxLayout() {
     if (typeof window === "undefined") {
@@ -142,6 +167,7 @@
         "Tap the side arrows: move between cards, or move the overlay card in compare mode",
         "Tap Overlay: choose a second card to compare",
         "Tap Compare: show the same card from other registered decks",
+        "Settings > Read Text: read the card's meditation or commentary",
         "Tap outside the card or use Close to exit"
       ];
     }
@@ -151,6 +177,7 @@
       "Left / Right: move cards, or move overlay card in compare mode",
       "Overlay: pick a second card to compare",
       "Compare: show the same card from other registered decks",
+      "Read Text / T: show the card's meditation or commentary",
       "Space: swap base and overlay cards",
       "R: rotate base card, or rotate overlay card in compare mode",
       "+ / -: zoom in or out in steps",
@@ -1583,6 +1610,10 @@
     return event.code === "KeyV" || String(event.key || "").toLowerCase() === "v";
   }
 
+  function isCardTextKey(event) {
+    return event.code === "KeyT" || String(event.key || "").toLowerCase() === "t";
+  }
+
   function stepZoom(direction) {
     if (!lightboxState.isOpen) {
       return;
@@ -1833,7 +1864,7 @@
       && lightboxState.allowOverlayCompare
       && lightboxState.primaryCard?.label
     );
-    const canShowInfo = canShowDeckCompareInfo || canShowOverlayInfo;
+    const canShowInfo = (canShowDeckCompareInfo || canShowOverlayInfo) && !lightboxState.commentaryMode;
     const hasOverlayInfo = Boolean(lightboxState.compareMode && hasSecondaryCard() && lightboxState.secondaryCard?.label);
     const activeView = getActiveMobileInfoView();
 
@@ -1841,8 +1872,8 @@
     mobileInfoButtonEl.textContent = lightboxState.mobileInfoOpen ? "Hide Info" : "Info";
     mobileInfoButtonEl.setAttribute("aria-pressed", lightboxState.mobileInfoOpen ? "true" : "false");
 
-    mobileInfoPrimaryTabEl.style.display = canShowOverlayInfo && lightboxState.mobileInfoOpen && hasOverlayInfo ? "inline-flex" : "none";
-    mobileInfoSecondaryTabEl.style.display = canShowOverlayInfo && lightboxState.mobileInfoOpen && hasOverlayInfo ? "inline-flex" : "none";
+    mobileInfoPrimaryTabEl.style.display = canShowInfo && canShowOverlayInfo && lightboxState.mobileInfoOpen && hasOverlayInfo ? "inline-flex" : "none";
+    mobileInfoSecondaryTabEl.style.display = canShowInfo && canShowOverlayInfo && lightboxState.mobileInfoOpen && hasOverlayInfo ? "inline-flex" : "none";
 
     mobileInfoPrimaryTabEl.setAttribute("aria-pressed", activeView === "primary" ? "true" : "false");
     mobileInfoSecondaryTabEl.setAttribute("aria-pressed", activeView === "overlay" ? "true" : "false");
@@ -2010,6 +2041,7 @@
         && lightboxState.mobileInfoOpen
         && lightboxState.primaryCard?.label
         && !zoomed
+        && !lightboxState.commentaryMode
       );
       const showMobilePanel = Boolean(
         isCompact
@@ -2017,6 +2049,7 @@
         && lightboxState.mobileInfoOpen
         && lightboxState.primaryCard?.label
         && !zoomed
+        && !lightboxState.commentaryMode
       );
 
       renderDeckCompareInfoPanel(
@@ -2077,6 +2110,7 @@
       && overlaySelected
       && lightboxState.secondaryCard?.label
       && !zoomed
+      && !lightboxState.commentaryMode
     );
 
     renderComparePanel(
@@ -2116,6 +2150,7 @@
       && !zoomed
       && lightboxState.allowOverlayCompare
       && mobileCard?.label
+      && !lightboxState.commentaryMode
     );
 
     renderMobileInfoPanel(mobileCard, mobileRole, mobileHint, showMobileInfo);
@@ -2184,6 +2219,322 @@
       title: String(lightboxState.primaryCard.label || cardId),
       meta: { cardId }
     });
+  }
+
+  function getCommentaryEntryCount(payload) {
+    if (!Array.isArray(payload?.collections)) {
+      return 0;
+    }
+
+    return payload.collections.reduce((sum, collection) => (
+      sum + (Array.isArray(collection?.entries) ? collection.entries.length : 0)
+    ), 0);
+  }
+
+  function safeCommentaryUrl(value) {
+    const text = String(value || "").trim();
+    if (!text) {
+      return "";
+    }
+
+    try {
+      const url = new URL(text);
+      return url.protocol === "http:" || url.protocol === "https:" ? url.href : "";
+    } catch (_error) {
+      return "";
+    }
+  }
+
+  function ensureCommentaryForCard(cardId) {
+    const normalizedCardId = String(cardId || "").trim();
+    if (!normalizedCardId) {
+      commentaryCardId = "";
+      commentaryPayload = null;
+      commentaryLoading = false;
+      commentaryRequestToken += 1;
+      commentaryPayloadVersion += 1;
+      commentaryRenderedKey = "";
+      return;
+    }
+
+    if (commentaryCardId === normalizedCardId && (commentaryLoading || commentaryPayload)) {
+      return;
+    }
+
+    commentaryCardId = normalizedCardId;
+    commentaryPayload = null;
+    commentaryLoading = true;
+    commentaryPayloadVersion += 1;
+    commentaryRenderedKey = "";
+    const requestToken = ++commentaryRequestToken;
+
+    const service = window.TarotDataService;
+    if (!service || typeof service.loadTarotCardCommentaries !== "function") {
+      commentaryLoading = false;
+      return;
+    }
+
+    service.loadTarotCardCommentaries(normalizedCardId)
+      .then((payload) => {
+        if (requestToken !== commentaryRequestToken) {
+          return;
+        }
+
+        commentaryPayload = payload && Array.isArray(payload.collections)
+          ? payload
+          : { cardId: normalizedCardId, count: 0, collections: [] };
+        commentaryLoading = false;
+        commentaryPayloadVersion += 1;
+        if (getCommentaryEntryCount(commentaryPayload) < 1) {
+          lightboxState.commentaryMode = false;
+        }
+        if (lightboxState.isOpen) {
+          applyComparePresentation();
+        }
+      })
+      .catch(() => {
+        if (requestToken !== commentaryRequestToken) {
+          return;
+        }
+
+        commentaryPayload = { cardId: normalizedCardId, count: 0, collections: [] };
+        commentaryLoading = false;
+        commentaryPayloadVersion += 1;
+        lightboxState.commentaryMode = false;
+        if (lightboxState.isOpen) {
+          applyComparePresentation();
+        }
+      });
+  }
+
+  function renderCommentaryPanel() {
+    if (!commentaryPanelBodyEl) {
+      return;
+    }
+
+    const renderKey = `${commentaryCardId}:${commentaryPayloadVersion}`;
+    if (renderKey === commentaryRenderedKey) {
+      return;
+    }
+    commentaryRenderedKey = renderKey;
+
+    commentaryPanelBodyEl.replaceChildren();
+    const collections = Array.isArray(commentaryPayload?.collections) ? commentaryPayload.collections : [];
+    const totalEntries = collections.reduce((sum, collection) => (
+      sum + (Array.isArray(collection?.entries) ? collection.entries.length : 0)
+    ), 0);
+    const cardLabel = String(lightboxState.primaryCard?.label || "").trim();
+    if (commentaryPanelTitleEl) {
+      commentaryPanelTitleEl.textContent = `${cardLabel ? `Card Text: ${cardLabel}` : "Card Text"}${totalEntries > 1 ? ` (${totalEntries})` : ""}`;
+    }
+
+    if (totalEntries > 1) {
+      const hintEl = document.createElement("div");
+      hintEl.className = "tt-lb-commentary-hint";
+      hintEl.textContent = "Choose a text";
+      commentaryPanelBodyEl.appendChild(hintEl);
+    }
+
+    collections.forEach((collection) => {
+      const entries = Array.isArray(collection?.entries) ? collection.entries : [];
+      if (!entries.length) {
+        return;
+      }
+
+      const collectionEl = document.createElement("section");
+      collectionEl.className = "tt-lb-commentary-collection";
+
+      const headingEl = document.createElement("div");
+      headingEl.className = "tt-lb-commentary-collection-title";
+      headingEl.textContent = String(collection?.title || collection?.id || "Commentary");
+      collectionEl.appendChild(headingEl);
+
+      const metaParts = [collection?.author, collection?.year]
+        .map((value) => String(value || "").trim())
+        .filter(Boolean);
+      if (metaParts.length) {
+        const metaEl = document.createElement("div");
+        metaEl.className = "tt-lb-commentary-meta";
+        metaEl.textContent = metaParts.join(" · ");
+        collectionEl.appendChild(metaEl);
+      }
+
+      const description = String(collection?.description || "").trim();
+      if (description) {
+        const descriptionEl = document.createElement("div");
+        descriptionEl.className = "tt-lb-commentary-description";
+        descriptionEl.textContent = description;
+        collectionEl.appendChild(descriptionEl);
+      }
+
+      entries.forEach((entry, entryIndex) => {
+        const entryEl = document.createElement("details");
+        entryEl.className = "tt-lb-commentary-entry";
+
+        const summaryEl = document.createElement("summary");
+        summaryEl.className = "tt-lb-commentary-entry-summary";
+
+        const entryTitle = String(entry?.title || "").trim()
+          || `${String(entry?.kind || "Commentary")}${entries.length > 1 ? ` ${entryIndex + 1}` : ""}`;
+        const titleEl = document.createElement("span");
+        titleEl.className = "tt-lb-commentary-entry-title";
+        titleEl.textContent = entryTitle;
+        summaryEl.appendChild(titleEl);
+
+        const entryMetaParts = [
+          entry?.author && entry.author !== collection?.author ? entry.author : "",
+          entry?.year && entry.year !== collection?.year ? entry.year : "",
+          entry?.title ? entry?.kind : ""
+        ]
+          .map((value) => String(value || "").trim())
+          .filter(Boolean);
+        if (entryMetaParts.length) {
+          const metaEl = document.createElement("span");
+          metaEl.className = "tt-lb-commentary-kind";
+          metaEl.textContent = entryMetaParts.join(" · ");
+          summaryEl.appendChild(metaEl);
+        }
+
+        entryEl.appendChild(summaryEl);
+
+        const bodyEl = document.createElement("div");
+        bodyEl.className = "tt-lb-commentary-text";
+        bodyEl.textContent = String(entry?.body || "");
+        entryEl.appendChild(bodyEl);
+
+        const footerParts = [];
+        const license = String(entry?.license || collection?.license || "").trim();
+        if (license) {
+          footerParts.push(license);
+        }
+
+        const sourceUrl = safeCommentaryUrl(entry?.sourceUrl || collection?.sourceUrl);
+        if (footerParts.length || sourceUrl) {
+          const footerEl = document.createElement("div");
+          footerEl.className = "tt-lb-commentary-source";
+
+          if (footerParts.length) {
+            footerEl.appendChild(document.createTextNode(footerParts.join(" · ")));
+          }
+          if (sourceUrl) {
+            if (footerParts.length) {
+              footerEl.appendChild(document.createTextNode(" · "));
+            }
+            const linkEl = document.createElement("a");
+            linkEl.href = sourceUrl;
+            linkEl.target = "_blank";
+            linkEl.rel = "noopener noreferrer";
+            linkEl.textContent = "Source";
+            footerEl.appendChild(linkEl);
+          }
+          entryEl.appendChild(footerEl);
+        }
+
+        entryEl.addEventListener("toggle", () => {
+          if (!entryEl.open) {
+            return;
+          }
+
+          commentaryPanelBodyEl.querySelectorAll("details.tt-lb-commentary-entry[open]").forEach((otherEl) => {
+            if (otherEl !== entryEl) {
+              otherEl.open = false;
+            }
+          });
+        });
+
+        collectionEl.appendChild(entryEl);
+      });
+
+      commentaryPanelBodyEl.appendChild(collectionEl);
+    });
+
+    commentaryPanelBodyEl.scrollTop = 0;
+  }
+
+  function syncCommentaryUi() {
+    if (!commentaryButtonEl || !commentaryPanelEl) {
+      return;
+    }
+
+    const isSingleCardView = Boolean(
+      lightboxState.isOpen
+      && !lightboxState.compareMode
+      && !lightboxState.deckCompareMode
+      && lightboxState.primaryCard?.cardId
+    );
+
+    if (!isSingleCardView) {
+      lightboxState.commentaryMode = false;
+      commentaryButtonEl.style.display = "none";
+      commentaryPanelEl.style.display = "none";
+      return;
+    }
+
+    const cardId = String(lightboxState.primaryCard.cardId || "").trim();
+    ensureCommentaryForCard(cardId);
+
+    const entryCount = getCommentaryEntryCount(commentaryPayload);
+    if (entryCount < 1 && !commentaryLoading) {
+      lightboxState.commentaryMode = false;
+    }
+
+    const isCompact = isCompactLightboxLayout();
+    if (commentaryRowEl) {
+      commentaryRowEl.style.display = isCompact ? "flex" : "none";
+    }
+    const buttonParent = isCompact ? commentaryRowEl : toolbarEl;
+    if (buttonParent && commentaryButtonEl.parentElement !== buttonParent) {
+      buttonParent.appendChild(commentaryButtonEl);
+    }
+
+    const canRead = entryCount > 0 && !zoomed;
+    commentaryButtonEl.style.display = canRead ? "inline-flex" : "none";
+    commentaryButtonEl.textContent = lightboxState.commentaryMode ? "Hide Text" : "Read Text";
+    commentaryButtonEl.setAttribute("aria-pressed", lightboxState.commentaryMode ? "true" : "false");
+
+    if (!lightboxState.commentaryMode || !canRead) {
+      commentaryPanelEl.style.display = "none";
+      return;
+    }
+
+    renderCommentaryPanel();
+    commentaryPanelEl.style.display = "flex";
+
+    if (isCompact) {
+      commentaryPanelEl.style.left = "12px";
+      commentaryPanelEl.style.right = "12px";
+      commentaryPanelEl.style.top = "auto";
+      commentaryPanelEl.style.bottom = "12px";
+      commentaryPanelEl.style.width = "auto";
+      commentaryPanelEl.style.maxHeight = "min(62svh, 560px)";
+      commentaryPanelEl.style.transform = "none";
+    } else {
+      commentaryPanelEl.style.left = "18px";
+      commentaryPanelEl.style.right = "auto";
+      commentaryPanelEl.style.top = "104px";
+      commentaryPanelEl.style.bottom = "24px";
+      commentaryPanelEl.style.width = "clamp(300px, 30vw, 480px)";
+      commentaryPanelEl.style.maxHeight = "none";
+      commentaryPanelEl.style.transform = "none";
+    }
+  }
+
+  function toggleCommentaryMode() {
+    if (!lightboxState.isOpen || zoomed || lightboxState.compareMode || lightboxState.deckCompareMode) {
+      return;
+    }
+
+    if (getCommentaryEntryCount(commentaryPayload) < 1) {
+      return;
+    }
+
+    lightboxState.commentaryMode = !lightboxState.commentaryMode;
+    if (lightboxState.commentaryMode) {
+      lightboxState.helpOpen = false;
+      closeSettingsMenu();
+    }
+    applyComparePresentation();
+    restoreLightboxFocus();
   }
 
   function syncDeckComparePicker() {
@@ -2606,6 +2957,7 @@
     syncExportButton();
     syncOpacityControl();
     syncDeckComparePicker();
+    syncCommentaryUi();
     syncComparePanels();
     syncMobileInfoControls();
 
@@ -3187,6 +3539,18 @@
     deckCompareButtonEl.textContent = "Compare";
     deckCompareButtonEl.className = "tt-lb-btn";
 
+    commentaryButtonEl = document.createElement("button");
+    commentaryButtonEl.type = "button";
+    commentaryButtonEl.textContent = "Read Text";
+    commentaryButtonEl.className = "tt-lb-btn";
+    commentaryButtonEl.style.display = "none";
+    commentaryButtonEl.setAttribute("aria-pressed", "false");
+    commentaryButtonEl.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleCommentaryMode();
+    });
+
     zoomControlEl = document.createElement("label");
     zoomControlEl.className = "tt-lb-control";
 
@@ -3313,6 +3677,9 @@
     compareRowEl.className = "tt-lb-row";
     compareRowEl.append(deckCompareButtonEl, compareButtonEl);
 
+    commentaryRowEl = document.createElement("div");
+    commentaryRowEl.className = "tt-lb-row";
+
     const viewRowEl = document.createElement("div");
     viewRowEl.className = "tt-lb-row";
     viewRowEl.append(zoomControlEl, opacityControlEl);
@@ -3322,10 +3689,11 @@
       infoRowEl,
       mobileInfoTabsRowEl,
       compareRowEl,
+      commentaryRowEl,
       viewRowEl,
       notesControlEl
     );
-    toolbarEl.append(settingsButtonEl);
+    toolbarEl.append(settingsButtonEl, commentaryButtonEl);
 
     stageEl = document.createElement("div");
     stageEl.style.position = "fixed";
@@ -3648,6 +4016,47 @@
 
     mobileInfoPanelEl.append(mobileInfoTitleEl, mobileInfoGroupsEl, mobileInfoHintEl);
 
+    commentaryPanelEl = document.createElement("div");
+    commentaryPanelEl.className = "tt-lb-panel tt-lb-commentary-panel";
+    commentaryPanelEl.style.position = "absolute";
+    commentaryPanelEl.style.display = "none";
+    commentaryPanelEl.style.flexDirection = "column";
+    commentaryPanelEl.style.gap = "10px";
+    commentaryPanelEl.style.padding = "14px 16px";
+    commentaryPanelEl.style.pointerEvents = "auto";
+    commentaryPanelEl.style.zIndex = "4";
+    commentaryPanelEl.style.overflow = "hidden";
+    commentaryPanelEl.setAttribute("role", "region");
+    commentaryPanelEl.setAttribute("aria-label", "Card text");
+
+    const commentaryHeaderEl = document.createElement("div");
+    commentaryHeaderEl.className = "tt-lb-commentary-header";
+
+    commentaryPanelTitleEl = document.createElement("div");
+    commentaryPanelTitleEl.className = "tt-lb-commentary-title";
+    commentaryPanelTitleEl.textContent = "Card Text";
+
+    commentaryPanelCloseButtonEl = document.createElement("button");
+    commentaryPanelCloseButtonEl.type = "button";
+    commentaryPanelCloseButtonEl.className = "tt-lb-commentary-close";
+    commentaryPanelCloseButtonEl.textContent = "\u00d7";
+    commentaryPanelCloseButtonEl.setAttribute("aria-label", "Close card text");
+    commentaryPanelCloseButtonEl.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      lightboxState.commentaryMode = false;
+      applyComparePresentation();
+      restoreLightboxFocus();
+    });
+
+    commentaryHeaderEl.append(commentaryPanelTitleEl, commentaryPanelCloseButtonEl);
+
+    commentaryPanelBodyEl = document.createElement("div");
+    commentaryPanelBodyEl.className = "tt-lb-commentary-body";
+    commentaryPanelBodyEl.tabIndex = 0;
+
+    commentaryPanelEl.append(commentaryHeaderEl, commentaryPanelBodyEl);
+
     function createMobileNavButton(label, ariaLabel) {
       const buttonEl = document.createElement("button");
       buttonEl.type = "button";
@@ -3736,7 +4145,7 @@
     baseLayerEl.appendChild(imageEl);
     overlayLayerEl.appendChild(overlayImageEl);
     frameEl.append(baseLayerEl, overlayLayerEl, mobileInfoPanelEl);
-    stageEl.append(frameEl, compareGridEl, primaryInfoEl, secondaryInfoEl);
+    stageEl.append(frameEl, compareGridEl, primaryInfoEl, secondaryInfoEl, commentaryPanelEl);
     overlayEl.append(backdropEl, stageEl, toolbarEl, settingsPanelEl, deckComparePanelEl, helpPanelEl, mobilePrevButtonEl, mobileNextButtonEl, variantSwitcherEl);
 
     const close = () => {
@@ -3785,6 +4194,19 @@
       lightboxState.zoomScale = LIGHTBOX_ZOOM_SCALE;
       lightboxState.settingsMenuOpen = false;
       lightboxState.helpOpen = false;
+      lightboxState.commentaryMode = false;
+      commentaryPayload = null;
+      commentaryCardId = "";
+      commentaryLoading = false;
+      commentaryRequestToken += 1;
+      commentaryPayloadVersion += 1;
+      commentaryRenderedKey = "";
+      if (commentaryPanelEl) {
+        commentaryPanelEl.style.display = "none";
+      }
+      if (commentaryPanelBodyEl) {
+        commentaryPanelBodyEl.replaceChildren();
+      }
       lastNotesCardId = "";
       if (notesControlEl) {
         notesControlEl.replaceChildren();
@@ -4006,7 +4428,8 @@
       return target instanceof HTMLInputElement
         || target instanceof HTMLTextAreaElement
         || target instanceof HTMLSelectElement
-        || target instanceof HTMLButtonElement;
+        || target instanceof HTMLButtonElement
+        || Boolean(target.closest?.(".tt-lb-commentary-body"));
     }
 
     function restoreLightboxFocus() {
@@ -4299,6 +4722,12 @@
         } else {
           stepPrimaryVariant(1);
         }
+        return;
+      }
+
+      if (lightboxState.isOpen && isCardTextKey(event)) {
+        event.preventDefault();
+        toggleCommentaryMode();
         return;
       }
 
@@ -4715,6 +5144,13 @@
     void hydrateLightboxProfileState();
     lightboxState.settingsMenuOpen = false;
     lightboxState.helpOpen = false;
+    lightboxState.commentaryMode = false;
+    commentaryPayload = null;
+    commentaryCardId = "";
+    commentaryLoading = false;
+    commentaryRequestToken += 1;
+    commentaryPayloadVersion += 1;
+    commentaryRenderedKey = "";
     lightboxState.primaryRotated = Boolean(request.rotated);
     lightboxState.overlayRotated = false;
     lightboxState.originRect = normalizeOriginRect(request.originRect);

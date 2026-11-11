@@ -19,12 +19,12 @@
 
   const SCRIPT_GROUPS = {
     tarotCore: [
-      "app/ui-tarot-lightbox.js?v=20260925-overlay-restore",
+      "app/ui-tarot-lightbox.js?v=20261111-tarot-text-list-2",
       "app/ui-tarot-relations.js?v=20260923-shared",
       "app/ui-tarot-card-derivations.js?v=20260307b",
-      "app/ui-tarot-detail.js?v=20260805-no-active-deck",
+      "app/ui-tarot-detail.js?v=20261110-tarot-commentaries-2",
       "app/ui-tarot-relation-display.js?v=20260307b",
-      "app/ui-tarot.js?v=20260925-fly4",
+      "app/ui-tarot.js?v=20261110-tarot-commentaries-2",
       "app/ui-tarot-spread.js?v=20260925-minor-images",
       "app/tarot-database-builders.js?v=20260424-decan-ranges-01",
       "app/tarot-database-assembly.js?v=20260402-princess-links-01",
@@ -48,7 +48,7 @@
       "app/ui-elements.js?v=20260820-template"
     ],
     tattvas: [
-      "app/ui-tarot-lightbox.js?v=20260925-overlay-restore",
+      "app/ui-tarot-lightbox.js?v=20261111-tarot-text-list-2",
       "app/ui-tattvas.js?v=20260827-tattvas-nest"
     ],
     modalities: [
@@ -60,14 +60,14 @@
     ],
     iching: [
       "app/ui-iching-references.js?v=20260923-shared",
-      "app/ui-iching.js?v=20261016-fonts",
+      "app/ui-iching.js?v=20261111-tarot-text-list-2",
       "app/ui-iching-trigram.js?v=20261016-fonts",
       "app/ui-iching-bigram.js?v=20260820-template",
       "app/ui-iching-phase.js?v=20260820-template"
     ],
     playingCards: [
-      "app/ui-tarot-lightbox.js?v=20260925-overlay-restore",
-      "app/ui-playing-cards.js?v=20260916-deck-cycle"
+      "app/ui-tarot-lightbox.js?v=20261111-tarot-text-list-2",
+      "app/ui-playing-cards.js?v=20261111-tarot-text-list-2"
     ],
     kabbalah: [
       "app/ui-rosicrucian-cross.js?v=20260923-shared",

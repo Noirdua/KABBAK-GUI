@@ -547,6 +547,157 @@
       galleryCardEl.hidden = galleryEl.children.length < 1;
     }
 
+    function safeExternalUrl(value) {
+      const text = String(value || "").trim();
+      if (!text) {
+        return "";
+      }
+
+      try {
+        const url = new URL(text);
+        return url.protocol === "http:" || url.protocol === "https:" ? url.href : "";
+      } catch (_error) {
+        return "";
+      }
+    }
+
+    function renderCommentaries(card, payload, elements) {
+      const cardEl = elements?.tarotMetaCommentaryCardEl;
+      const listEl = elements?.tarotDetailCommentariesEl;
+      const countEl = elements?.tarotCommentaryCountEl;
+      if (!cardEl || !listEl) {
+        return;
+      }
+
+      clearChildren(listEl);
+      const collections = Array.isArray(payload?.collections) ? payload.collections : [];
+      const total = collections.reduce((sum, collection) => (
+        sum + (Array.isArray(collection?.entries) ? collection.entries.length : 0)
+      ), 0);
+
+      if (!card || !collections.length || !total) {
+        cardEl.hidden = true;
+        if (countEl) {
+          countEl.textContent = "";
+        }
+        return;
+      }
+
+      cardEl.hidden = false;
+      if (countEl) {
+        countEl.textContent = `(${total})`;
+      }
+
+      let openedFirst = false;
+      collections.forEach((collection) => {
+        const entries = Array.isArray(collection?.entries) ? collection.entries : [];
+        if (!entries.length) {
+          return;
+        }
+
+        const detailsEl = document.createElement("details");
+        detailsEl.className = "tarot-commentary-collection";
+        detailsEl.open = !openedFirst;
+        openedFirst = true;
+
+        const summaryEl = document.createElement("summary");
+        summaryEl.className = "tarot-commentary-summary";
+
+        const titleEl = document.createElement("span");
+        titleEl.className = "tarot-commentary-collection-title";
+        titleEl.textContent = String(collection?.title || collection?.id || "Commentary");
+        summaryEl.appendChild(titleEl);
+
+        const metaParts = [
+          collection?.author,
+          collection?.year,
+          entries.length > 1 ? `${entries.length} entries` : ""
+        ]
+          .map((value) => String(value || "").trim())
+          .filter(Boolean);
+
+        if (metaParts.length) {
+          const metaEl = document.createElement("span");
+          metaEl.className = "tarot-commentary-meta";
+          metaEl.textContent = metaParts.join(" · ");
+          summaryEl.appendChild(metaEl);
+        }
+
+        detailsEl.appendChild(summaryEl);
+
+        const description = String(collection?.description || "").trim();
+        if (description) {
+          const descriptionEl = document.createElement("div");
+          descriptionEl.className = "tarot-commentary-description";
+          descriptionEl.textContent = description;
+          detailsEl.appendChild(descriptionEl);
+        }
+
+        entries.forEach((entry) => {
+          const articleEl = document.createElement("article");
+          articleEl.className = "tarot-commentary-entry";
+
+          const entryTitle = String(entry?.title || "").trim();
+          if (entryTitle) {
+            const headingEl = document.createElement("h4");
+            headingEl.className = "tarot-commentary-entry-title";
+            headingEl.textContent = entryTitle;
+            articleEl.appendChild(headingEl);
+          }
+
+          const bodyEl = document.createElement("div");
+          bodyEl.className = "tarot-commentary-body";
+          bodyEl.textContent = String(entry?.body || "");
+          articleEl.appendChild(bodyEl);
+
+          const footerParts = [
+            entry?.author && entry.author !== collection?.author ? entry.author : "",
+            entry?.year && entry.year !== collection?.year ? entry.year : "",
+            entry?.kind,
+            entry?.license
+          ]
+            .map((value) => String(value || "").trim())
+            .filter(Boolean);
+          const sourceUrl = safeExternalUrl(entry?.sourceUrl || collection?.sourceUrl);
+
+          if (footerParts.length || sourceUrl) {
+            const footerEl = document.createElement("div");
+            footerEl.className = "tarot-commentary-source";
+
+            if (footerParts.length) {
+              footerEl.appendChild(document.createTextNode(footerParts.join(" · ")));
+            }
+
+            if (sourceUrl) {
+              if (footerParts.length) {
+                footerEl.appendChild(document.createTextNode(" · "));
+              }
+
+              const linkEl = document.createElement("a");
+              linkEl.href = sourceUrl;
+              linkEl.target = "_blank";
+              linkEl.rel = "noopener noreferrer";
+              linkEl.textContent = "Source";
+              footerEl.appendChild(linkEl);
+            }
+
+            articleEl.appendChild(footerEl);
+          }
+
+          detailsEl.appendChild(articleEl);
+        });
+
+        listEl.appendChild(detailsEl);
+      });
+
+      if (!listEl.children.length) {
+        cardEl.hidden = true;
+        if (countEl) {
+          countEl.textContent = "";
+        }
+      }
+    }
+
     function renderDetail(card, elements) {
       if (!card || !elements) {
         return;
@@ -759,6 +910,7 @@
 
     return {
       buildCompareDetails,
+      renderCommentaries,
       renderStaticRelationGroup,
       renderDetail
     };

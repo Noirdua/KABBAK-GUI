@@ -50,6 +50,19 @@
   };
   let detailNavigator = null;
   let lastRenderedDeckId = "";
+  const commentaryCache = new Map();
+  const commentaryRequests = new Map();
+
+  document.addEventListener("connection:updated", () => {
+    commentaryCache.clear();
+    commentaryRequests.clear();
+    if (state.initialized && state.selectedCardId) {
+      const card = state.cards.find((entry) => entry.id === state.selectedCardId);
+      if (card) {
+        refreshCardCommentaries(card, getElements());
+      }
+    }
+  });
 
   const TAROT_TRUMP_NUMBER_BY_NAME = {
     "the fool": 0,
@@ -287,6 +300,9 @@
       tarotDetailCubeEl: document.getElementById("tarot-detail-cube"),
       tarotDetailIChingEl: document.getElementById("tarot-detail-iching"),
       tarotDetailCalendarEl: document.getElementById("tarot-detail-calendar"),
+      tarotMetaCommentaryCardEl: document.getElementById("tarot-meta-commentary-card"),
+      tarotDetailCommentariesEl: document.getElementById("tarot-detail-commentaries"),
+      tarotCommentaryCountEl: document.getElementById("tarot-commentary-count"),
       tarotKabPathEl: document.getElementById("tarot-kab-path"),
       tarotHouseOfCardsEl: document.getElementById("tarot-house-of-cards"),
       tarotBrowseViewEl: document.getElementById("tarot-browse-view"),
@@ -757,6 +773,48 @@
     tarotDetailRenderer.renderStaticRelationGroup(targetEl, cardEl, relations);
   }
 
+  function renderCommentaryPayload(card, payload, elements) {
+    tarotDetailRenderer.renderCommentaries?.(card, payload, elements);
+  }
+
+  async function refreshCardCommentaries(card, elements) {
+    const cardId = String(card?.id || "").trim();
+    if (!cardId) {
+      renderCommentaryPayload(null, null, elements);
+      return;
+    }
+
+    if (commentaryCache.has(cardId)) {
+      renderCommentaryPayload(card, commentaryCache.get(cardId), elements);
+      return;
+    }
+
+    renderCommentaryPayload(card, null, elements);
+
+    if (typeof dataService.loadTarotCardCommentaries !== "function") {
+      return;
+    }
+
+    let request = commentaryRequests.get(cardId);
+    if (!request) {
+      request = dataService.loadTarotCardCommentaries(cardId)
+        .catch(() => null)
+        .finally(() => commentaryRequests.delete(cardId));
+      commentaryRequests.set(cardId, request);
+    }
+
+    const payload = await request;
+    if (payload) {
+      commentaryCache.set(cardId, payload);
+    }
+
+    if (state.selectedCardId !== cardId) {
+      return;
+    }
+
+    renderCommentaryPayload(card, payload, elements);
+  }
+
   function renderDetail(card, elements) {
     tarotDetailRenderer.renderDetail(card, elements);
     window.KabbakLibraryMarks?.attachControls?.(document.getElementById("tarot-library-actions"), {
@@ -766,6 +824,7 @@
       body: String(card?.meaning || card?.summary || card?.meanings?.upright || "").trim(),
       meta: { cardId: String(card?.id || "") }
     });
+    refreshCardCommentaries(card, elements);
   }
 
   function updateListSelection(elements) {

@@ -156,7 +156,7 @@
       return true;
     }
     try {
-      await window.TarotLazySections?.loadScript?.("app/ui-tarot-lightbox.js?v=20260925-overlay-restore");
+      await window.TarotLazySections?.loadScript?.("app/ui-tarot-lightbox.js?v=20261111-tarot-text-list-2");
     } catch (_error) {
       // Fall through to the availability check below.
     }
