@@ -5,6 +5,8 @@
   "use strict";
 
   const USERNAME_STORAGE_KEY = "tarot-time-account-username";
+  const PASSWORD_STORAGE_KEY = "tarot-time-account-password";
+  const REMEMBER_STORAGE_KEY = "tarot-time-remember-me";
 
   function whenReady(callback) {
     if (document.readyState === "loading") {
@@ -44,6 +46,8 @@
 
     const loginUsernameEl = document.getElementById("connection-gate-login-username");
     const loginPasswordEl = document.getElementById("connection-gate-login-password");
+    const rememberEl = document.getElementById("connection-gate-remember");
+    const loginFormEl = document.getElementById("connection-gate-login-form");
     const signinEl = document.getElementById("connection-gate-signin");
     const signupSwitchEl = document.getElementById("connection-gate-signup-switch");
 
@@ -88,20 +92,64 @@
     let probeTimer = 0;
     let serverEditorTouched = false;
 
-    function readRememberedUsername() {
+    function readStored(key) {
       try {
-        return String(window.localStorage.getItem(USERNAME_STORAGE_KEY) || "").trim();
+        return String(window.localStorage.getItem(key) || "");
       } catch (_error) {
         return "";
       }
     }
 
-    function rememberUsername(username) {
-      const value = String(username || "").trim();
-      if (!value) return;
+    function writeStored(key, value) {
       try {
-        window.localStorage.setItem(USERNAME_STORAGE_KEY, value);
+        if (value) window.localStorage.setItem(key, value);
+        else window.localStorage.removeItem(key);
       } catch (_error) {}
+    }
+
+    function sessionLogin() {
+      return window.TarotAppConfig?.readSessionCookie?.() || {};
+    }
+
+    function readRememberedUsername() {
+      return readStored(USERNAME_STORAGE_KEY).trim() || String(sessionLogin().username || "").trim();
+    }
+
+    function rememberEnabled() {
+      const stored = readStored(REMEMBER_STORAGE_KEY).trim().toLowerCase();
+      if (stored === "0" || stored === "false" || stored === "off") return false;
+      if (stored === "1" || stored === "true" || stored === "on") return true;
+      return sessionLogin().remember !== false;
+    }
+
+    function readRememberedPassword() {
+      if (!rememberEnabled()) return "";
+      return readStored(PASSWORD_STORAGE_KEY) || String(sessionLogin().password || "");
+    }
+
+    function rememberLogin(username, password, remember) {
+      const name = String(username || "").trim();
+      const keep = remember !== false;
+      writeStored(USERNAME_STORAGE_KEY, name);
+      writeStored(REMEMBER_STORAGE_KEY, keep ? "1" : "0");
+      writeStored(PASSWORD_STORAGE_KEY, keep ? String(password || "") : "");
+      window.TarotAppConfig?.writeSessionCookie?.({
+        username: name,
+        password: keep ? String(password || "") : "",
+        remember: keep
+      });
+    }
+
+    function prefillRemembered() {
+      const username = readRememberedUsername();
+      const password = readRememberedPassword();
+      if (rememberEl) rememberEl.checked = rememberEnabled();
+      if (username && loginUsernameEl && !String(loginUsernameEl.value || "").trim()) {
+        loginUsernameEl.value = username;
+      }
+      if (password && loginPasswordEl && !loginPasswordEl.value) {
+        loginPasswordEl.value = password;
+      }
     }
 
     function setStatus(text, tone) {
@@ -522,7 +570,7 @@
 
         state.username = username;
         state.email = email;
-        rememberUsername(username);
+          rememberLogin(username || state.identifier, password, rememberEl ? rememberEl.checked : true);
         if (loginUsernameEl) loginUsernameEl.value = username;
         if (verifyEmailEl) verifyEmailEl.textContent = email;
         if (verifyCodeEl) verifyCodeEl.value = "";
@@ -607,8 +655,9 @@
           return;
         }
         state.username = username;
-        rememberUsername(username);
-        if (loginPasswordEl) loginPasswordEl.value = "";
+        rememberLogin(username, password, rememberEl ? rememberEl.checked : true);
+        try { window.sessionStorage.removeItem("kabbak-signed-out"); } catch (_error) {}
+        if (loginPasswordEl && rememberEl && !rememberEl.checked) loginPasswordEl.value = "";
         finishConnect(result.data?.apiKey, result.data?.expiresAt);
       } catch (error) {
         setStatus(`Sign-in failed: ${error?.message || error}`, "error");
@@ -681,7 +730,7 @@
         const username = result.data?.account?.username;
         if (username) {
           if (loginUsernameEl) loginUsernameEl.value = username;
-          rememberUsername(username);
+        rememberLogin(username, password, rememberEl ? rememberEl.checked : true);
         }
         const apiKey = result.data?.apiKey;
         if (apiKey) {
@@ -746,7 +795,18 @@
     }
 
     signupEl.addEventListener("click", () => { void submitSignup(); });
-    signinEl.addEventListener("click", () => { void submitLogin(); });
+    loginFormEl?.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void submitLogin();
+    });
+    if (!loginFormEl) {
+      signinEl.addEventListener("click", () => { void submitLogin(); });
+    }
+    rememberEl?.addEventListener("change", () => {
+      const username = String(loginUsernameEl?.value || "").trim() || readRememberedUsername();
+      const password = String(loginPasswordEl?.value || "") || readRememberedPassword();
+      rememberLogin(username, password, rememberEl.checked);
+    });
     verifyEl.addEventListener("click", () => { void submitVerify(); });
     resendEl.addEventListener("click", () => { void submitResend(); });
     captchaRefreshEl?.addEventListener("click", () => { void refreshChallenge(); });
@@ -778,7 +838,7 @@
       if (event.key === "Enter") { event.preventDefault(); void submitSignup(); }
     });
     loginPasswordEl?.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") { event.preventDefault(); void submitLogin(); }
+      if (event.key === "Enter" && !loginFormEl) { event.preventDefault(); void submitLogin(); }
     });
     verifyCodeEl?.addEventListener("keydown", (event) => {
       if (event.key === "Enter") { event.preventDefault(); void submitVerify(); }
@@ -794,10 +854,8 @@
       }, 450);
     });
 
+    prefillRemembered();
     const rememberedUsername = readRememberedUsername();
-    if (rememberedUsername && loginUsernameEl) {
-      loginUsernameEl.value = rememberedUsername;
-    }
     showStep("login");
     setAdvancedOpen(false);
     function withPort(rawUrl, port) {
@@ -920,10 +978,37 @@
     if (rememberedUsername) loginPasswordEl?.focus();
     void probeServerHealth();
 
+    let rememberedLoginStarted = false;
+    async function tryRememberedLogin() {
+      if (rememberedLoginStarted) return null;
+      try {
+        if (window.sessionStorage.getItem("kabbak-signed-out") === "1") return null;
+      } catch (_error) {}
+      const username = readRememberedUsername();
+      const password = readRememberedPassword();
+      const apiBaseUrl = resolvedBaseUrl();
+      if (!rememberEnabled() || !username || !password || !apiBaseUrl) return null;
+      rememberedLoginStarted = true;
+      if (loginUsernameEl) loginUsernameEl.value = username;
+      if (loginPasswordEl) loginPasswordEl.value = password;
+      const result = await apiPost("/auth/login", { username, password });
+      if (!result.ok || !result.data?.apiKey) {
+        rememberedLoginStarted = false;
+        return null;
+      }
+      rememberLogin(username, password, true);
+      try { window.sessionStorage.removeItem("kabbak-signed-out"); } catch (_error) {}
+      if (baseUrlEl) baseUrlEl.value = apiBaseUrl;
+      if (keyEl) keyEl.value = result.data.apiKey;
+      return { apiBaseUrl, apiKey: result.data.apiKey };
+    }
+
     window.TarotAuthSignup = {
       ...(window.TarotAuthSignup || {}),
       syncServerFields,
-      probeServerHealth
+      probeServerHealth,
+      prefillRemembered,
+      tryRememberedLogin
     };
 
     console.debug("[auth-signup] ready", {

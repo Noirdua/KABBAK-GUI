@@ -2,6 +2,7 @@
   const apiBaseUrlStorageKey = "tarot-time-api-base-url";
   const apiBaseUrlOriginKey = "tarot-time-api-base-url-origin";
   const apiKeyStorageKey = "tarot-time-api-key";
+  const sessionCookieName = "kabbak-session";
   const defaultConnectionAccess = Object.freeze({
     connected: false,
     apiKeyRequired: false,
@@ -147,6 +148,38 @@
     }
   }
 
+  function readSessionCookie() {
+    try {
+      const parts = String(document.cookie || "").split("; ");
+      const row = parts.find((part) => part.startsWith(`${sessionCookieName}=`));
+      if (!row) return null;
+      const parsed = JSON.parse(decodeURIComponent(row.slice(sessionCookieName.length + 1)));
+      return parsed && typeof parsed === "object" ? parsed : null;
+    } catch (_error) {
+      return null;
+    }
+  }
+
+  function writeSessionCookie(patch) {
+    const current = readSessionCookie() || {};
+    const next = {
+      apiBaseUrl: String(current.apiBaseUrl || ""),
+      apiKey: String(current.apiKey || ""),
+      username: String(current.username || ""),
+      password: String(current.password || ""),
+      remember: current.remember !== false
+    };
+    Object.keys(patch || {}).forEach((key) => {
+      if (patch[key] !== undefined) next[key] = patch[key];
+    });
+    if (next.remember === false) next.password = "";
+    try {
+      const value = encodeURIComponent(JSON.stringify(next));
+      document.cookie = `${sessionCookieName}=${value}; Path=/; Max-Age=31536000; SameSite=Lax`;
+    } catch (_error) {}
+    return next;
+  }
+
   function persistConnectionSettings(settings) {
     let didPersist = true;
 
@@ -195,8 +228,13 @@
       console.warn("[connection] Browser storage is unavailable; the API connection will reset on reload.");
     }
 
+    writeSessionCookie({
+      apiBaseUrl: settings.apiBaseUrl || "",
+      apiKey: settings.apiKey || ""
+    });
+
     return {
-      didPersist,
+      didPersist: didPersist || Boolean(readSessionCookie()?.apiKey || readSessionCookie()?.apiBaseUrl),
       didPersistSession
     };
   }
@@ -232,6 +270,24 @@
       // Keep whatever localStorage provided.
     }
 
+    const cookie = readSessionCookie();
+    if (!storedBaseUrl && cookie?.apiBaseUrl) {
+      storedBaseUrl = String(cookie.apiBaseUrl || "").trim();
+    }
+    if (!storedApiKey && cookie?.apiKey) {
+      storedApiKey = String(cookie.apiKey || "").trim();
+    }
+    if (storedBaseUrl || storedApiKey) {
+      try {
+        if (storedBaseUrl && !window.localStorage.getItem(apiBaseUrlStorageKey)) {
+          window.localStorage.setItem(apiBaseUrlStorageKey, storedBaseUrl);
+        }
+        if (storedApiKey && !window.localStorage.getItem(apiKeyStorageKey)) {
+          window.localStorage.setItem(apiKeyStorageKey, storedApiKey);
+        }
+      } catch (_error) {}
+    }
+
     if (!storedBaseUrl) {
       const fileUrl = normalizeBaseUrl(readSameOriginConfigSync()?.apiBaseUrl);
       if (/^https?:\/\//i.test(fileUrl)) storedBaseUrl = fileUrl;
@@ -263,7 +319,7 @@
     try {
       if (String(window.sessionStorage.getItem(apiBaseUrlStorageKey) || "").trim()) return true;
     } catch (_error) {}
-    return false;
+    return Boolean(String(readSessionCookie()?.apiBaseUrl || "").trim());
   }
 
   function getConnectionStorageHealth() {
@@ -990,6 +1046,10 @@
       try {
         window.sessionStorage.removeItem(apiKeyStorageKey);
       } catch (_error) {}
+      writeSessionCookie({ apiKey: "" });
+      try {
+        window.sessionStorage.setItem("kabbak-signed-out", "1");
+      } catch (_error) {}
 
       this.apiKey = "";
 
@@ -1035,6 +1095,8 @@
         didPersistSession: persistResult.didPersistSession
       };
     },
+    readSessionCookie,
+    writeSessionCookie,
     getConnectionStorageHealth,
     loadConfigDefaults,
     applyConnectedBranding,

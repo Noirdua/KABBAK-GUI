@@ -168,11 +168,55 @@
     window.TaroOverlay?.close?.();
   }
 
+  function isCompactPlanner() {
+    if (document.documentElement.getAttribute("data-plugin-skin") === "layout-phone") return true;
+    if (document.documentElement.getAttribute("data-kabbak-native") === "1") return true;
+    try {
+      return window.matchMedia("(max-width: 900px)").matches;
+    } catch (_error) {
+      return false;
+    }
+  }
+
+  // toast-ui sizes the grid from the container. A hidden section or a wrapping
+  // toolbar leaves it at a sliver until it is measured again.
+  function fitCalendar() {
+    const calendar = getCalendar();
+    const node = el("calendar");
+    if (!calendar || !node || node.clientHeight < 40) return;
+    try {
+      calendar.render();
+    } catch (_error) {}
+  }
+
+  function watchCalendarSize() {
+    const node = el("calendar");
+    if (!node || node.dataset.sizeWatch === "1" || typeof ResizeObserver !== "function") return;
+    node.dataset.sizeWatch = "1";
+    let frame = 0;
+    let lastBox = "";
+    const observer = new ResizeObserver(() => {
+      if (!isActive()) return;
+      const box = `${node.clientWidth}x${node.clientHeight}`;
+      if (box === lastBox || node.clientHeight < 40) return;
+      if (frame) cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        lastBox = `${node.clientWidth}x${node.clientHeight}`;
+        fitCalendar();
+      });
+    });
+    observer.observe(node);
+  }
+
   // Built in JS (not static HTML) so it always appears even if the page shell is
-  // served from cache.
+  // served from cache. On a phone the same controls live in the settings sheet.
   function ensurePlannerFilters() {
-    // The options sheet mirrors the toolbar filters, so fill it first.
     fillPlannerFilterBar(el("planner-settings-filters"));
+    if (isCompactPlanner()) {
+      el("planner-filters")?.remove();
+      return;
+    }
     if (el("planner-filters")) {
       return;
     }
@@ -764,7 +808,10 @@
       });
     }
 
-    requestAnimationFrame(() => markCalendarReady());
+    requestAnimationFrame(() => {
+      fitCalendar();
+      markCalendarReady();
+    });
   }
 
   function occurrenceTimeText(occurrence) {
@@ -1803,6 +1850,7 @@
     });
 
     ensurePlannerFilters();
+    watchCalendarSize();
     ensureFeedLayers();
     loadPlannerFilters();
     syncPlannerFilterControls();
@@ -1861,6 +1909,13 @@
       calendar.on("clickEvent", onCalendarClick);
       calendar.on("clickDayname", onCalendarDateClick);
     }
+    document.addEventListener("taro-plugins-ready", () => {
+      ensurePlannerFilters();
+      if (isActive()) fitCalendar();
+    });
+    window.addEventListener("resize", () => {
+      if (isActive()) fitCalendar();
+    });
 
   }
 

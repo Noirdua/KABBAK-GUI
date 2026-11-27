@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="node_modules/@fontsource/amiri/arabic-700.css">
   <link rel="stylesheet" href="node_modules/@fontsource/noto-naskh-arabic/arabic-400.css">
   <link rel="stylesheet" href="node_modules/@fontsource/noto-rashi-hebrew/400.css">
-  <link rel="stylesheet" href="app/styles.css?v=20261111-tarot-text-list-2">
+  <link rel="stylesheet" href="app/styles.css?v=20261127-phone-calendar">
   <link rel="stylesheet" href="app/ui-look.css?v=20260912-kind-active">
   <style>
     #app-loading-screen {
@@ -271,20 +271,23 @@
         <p id="connection-gate-server-hint" class="settings-field-hint" aria-live="polite"></p>
       </div>
       <div id="connection-gate-account" class="connection-gate-account">
-        <div class="connection-gate-step" data-account-step="login">
+        <form id="connection-gate-login-form" class="connection-gate-step" data-account-step="login" autocomplete="on">
           <div class="connection-gate-account-fields">
-            <input id="connection-gate-login-username" name="kabbak-username" type="text" autocomplete="off" placeholder="Username or email" aria-label="Username or email" data-1p-ignore="true" data-lpignore="true" data-form-type="other">
+            <input id="connection-gate-login-username" name="username" type="text" autocomplete="username" placeholder="Username or email" aria-label="Username or email">
             <div class="connection-gate-password">
-              <input id="connection-gate-login-password" name="kabbak-password" type="password" autocomplete="off" placeholder="Password" aria-label="Password" data-1p-ignore="true" data-lpignore="true" data-form-type="other">
+              <input id="connection-gate-login-password" name="password" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password">
               <button class="connection-gate-password-toggle" type="button" aria-label="Show password" aria-pressed="false">Show</button>
             </div>
+            <label class="connection-gate-remember">
+              <input id="connection-gate-remember" type="checkbox" checked> Remember me
+            </label>
           </div>
           <div class="connection-gate-account-actions">
-            <button id="connection-gate-signin" type="button">Sign in</button>
+            <button id="connection-gate-signin" type="submit">Sign in</button>
             <button id="connection-gate-signup-switch" type="button">Create an account</button>
           </div>
           <button id="connection-gate-forgot-switch" class="connection-gate-forgot-switch" type="button">Forgot password?</button>
-        </div>
+        </form>
 
         <div class="connection-gate-step" data-account-step="signup" hidden>
           <div class="connection-gate-account-fields">
@@ -3639,7 +3642,7 @@
   <script src="app/ui-theme.js?v=20261028-theme-server-default"></script>
   <script src="app/ui-look.js?v=20260826-looks-palettes"></script>
   <script src="app/astro-calcs.js?v=20260923-shared"></script>
-  <script src="app/app-config.js?v=20261024-gate-health-fallback"></script>
+  <script src="app/app-config.js?v=20261127-remember-me"></script>
   <script src="app/fonts.js?v=20261016-enochian-font"></script>
   <script src="app/data-service.js?v=20261110-tarot-commentary-overlay-2"></script>
   <script src="app/ui-overlay.js?v=20260921-page-settings"></script>
@@ -3649,7 +3652,7 @@
   <script src="app/plugins-host.js?v=20261026-menu-labels"></script>
   <script src="app/cache-manager.js?v=20260911-http-cache-keep"></script>
   <script src="app/calendar-events.js?v=20260807-perf-02"></script>
-  <script src="app/card-images.js?v=20260925-ceremonial"></script>
+  <script src="app/card-images.js?v=20261125-etteilla"></script>
   <script src="app/ui-now-helpers.js?v=20260807-deck-active-fix"></script>
   <script src="app/ui-now.js?v=20260916-sky-revamp"></script>
   <script src="app/ui-text-editor.js?v=20261027-enochian-persist-v2"></script>
@@ -3664,12 +3667,12 @@
 
   <script src="app/ui-home-calendar.js?v=20260807-sky-settings-v2"></script>
   <script src="app/ui-section-state.js?v=20260920-review-fixes"></script>
-  <script src="app/ui-planner.js?v=20261016-feed-calendars"></script>
+  <script src="app/ui-planner.js?v=20261127-phone-calendar"></script>
   <script src="app/ui-inbox.js?v=20261027-text-editor"></script>
   <script src="app/app-runtime.js?v=20260917-cleanup"></script>
   <script src="app/ui-cache-loader.js?v=20261026-splash-cache"></script>
-  <script src="app.js?v=20261026-splash-cache"></script>
-  <script src="app/auth-signup.js?v=20261025-login-email-v2"></script>
+  <script src="app.js?v=20261127-remember-me"></script>
+  <script src="app/auth-signup.js?v=20261127-remember-me"></script>
   <div id="cache-loader-overlay" class="cache-loader-overlay" hidden aria-hidden="true">
     <div class="cache-loader-card" role="status" aria-live="polite">
       <strong>Caching Content</strong>

@@ -1218,6 +1218,19 @@
     .connection-gate-step[hidden] {
       display: none;
     }
+    .connection-gate-remember {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: var(--tt-text-soft);
+    }
+    .connection-gate-remember input {
+      width: 18px;
+      height: 18px;
+      margin: 0;
+    }
     .connection-gate-forgot-switch {
       margin-top: 10px;
       appearance: none;
@@ -17975,6 +17988,66 @@
        Hidden on desktop, where those controls are already laid out inline. */
     .planner-settings-btn {
       display: none;
+    }
+    /* Phone: the view switcher and Show filters live in page settings so the
+       month grid keeps the page. The app-bar gear opens that panel on the
+       phone skin; without the skin the button stays on the toolbar. */
+    @media (max-width: 900px) {
+      .planner-settings-btn {
+        display: inline-flex;
+      }
+      .planner-toolbar .planner-views,
+      .planner-shell > .planner-filters,
+      #planner-filters,
+      .planner-actions #planner-feed-toggle,
+      .planner-actions #planner-new {
+        display: none !important;
+      }
+      .planner-toolbar {
+        flex-wrap: nowrap;
+        gap: 8px;
+        padding: 8px 10px;
+      }
+      .planner-range {
+        min-width: 0;
+        flex: 1 1 auto;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #planner-section {
+        height: calc(100dvh - 56px);
+        height: calc(100svh - 56px);
+      }
+      .planner-calendar-wrap,
+      #calendar {
+        min-height: 62dvh;
+      }
+    }
+    html[data-plugin-skin="layout-phone"] .planner-toolbar .planner-views,
+    html[data-plugin-skin="layout-phone"] .planner-shell > .planner-filters,
+    html[data-plugin-skin="layout-phone"] #planner-filters,
+    html[data-plugin-skin="layout-phone"] .planner-actions #planner-feed-toggle,
+    html[data-plugin-skin="layout-phone"] .planner-actions #planner-new,
+    html[data-kabbak-native] .planner-toolbar .planner-views,
+    html[data-kabbak-native] .planner-shell > .planner-filters,
+    html[data-kabbak-native] #planner-filters,
+    html[data-kabbak-native] .planner-actions #planner-feed-toggle,
+    html[data-kabbak-native] .planner-actions #planner-new {
+      display: none !important;
+    }
+    html[data-plugin-skin="layout-phone"] #planner-section,
+    html[data-kabbak-native] #planner-section {
+      height: 100%;
+      max-height: 100%;
+      min-height: 0;
+    }
+    html[data-plugin-skin="layout-phone"] #planner-section .planner-shell,
+    html[data-plugin-skin="layout-phone"] #planner-section .planner-body,
+    html[data-plugin-skin="layout-phone"] #planner-section .planner-calendar-wrap,
+    html[data-plugin-skin="layout-phone"] #planner-section #calendar {
+      min-height: 0;
+      height: 100%;
     }
     .planner-settings-panel {
       display: grid;

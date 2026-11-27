@@ -817,6 +817,7 @@ function showConnectionGate(message, tone = "default", connectionSettings = null
     finalMessage = `${message} The API key is saved for this session only — your browser blocks persistent storage, so it resets when the browser fully closes.`;
   }
   setConnectionGateStatus(finalMessage, tone);
+  window.TarotAuthSignup?.prefillRemembered?.();
 }
 
 function hideConnectionGate() {
@@ -937,6 +938,13 @@ async function ensureConnectedApp(nextConnectionSettings = null, options = null)
   const probeResult = nextConnectionSettings
     ? await window.TarotDataService?.probeConnection?.(configuredConnection)
     : await probeConnectionWithRetry(configuredConnection);
+  if (!probeResult?.ok && probeResult?.reason === "auth-required" && !nextConnectionSettings && !options?.skipRememberedLogin) {
+    const recovered = await window.TarotAuthSignup?.tryRememberedLogin?.();
+    if (recovered?.apiKey) {
+      return ensureConnectedApp(recovered, { ...(options || {}), skipRememberedLogin: true });
+    }
+  }
+
   if (!probeResult?.ok) {
     const isNetworkError = probeResult?.reason === "network-error";
     const hasSavedKey = hasConfiguredConnectionKey();
