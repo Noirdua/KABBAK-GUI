@@ -148,12 +148,32 @@
     }
   }
 
+  function readCookieValue(name) {
+    try {
+      const parts = String(document.cookie || "").split(";");
+      for (const part of parts) {
+        const trimmed = part.trim();
+        if (trimmed.startsWith(`${name}=`)) {
+          return decodeURIComponent(trimmed.slice(name.length + 1));
+        }
+      }
+    } catch (_error) {}
+    return "";
+  }
+
+  function writeCookieValue(name, value, maxAge) {
+    try {
+      const encoded = encodeURIComponent(String(value || ""));
+      const secure = window.location.protocol === "https:" ? "; Secure" : "";
+      document.cookie = `${name}=${encoded}; Path=/; Max-Age=${maxAge}; SameSite=Lax${secure}`;
+    } catch (_error) {}
+  }
+
   function readSessionCookie() {
     try {
-      const parts = String(document.cookie || "").split("; ");
-      const row = parts.find((part) => part.startsWith(`${sessionCookieName}=`));
-      if (!row) return null;
-      const parsed = JSON.parse(decodeURIComponent(row.slice(sessionCookieName.length + 1)));
+      const raw = readCookieValue(sessionCookieName);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
       return parsed && typeof parsed === "object" ? parsed : null;
     } catch (_error) {
       return null;
@@ -173,14 +193,61 @@
       if (patch[key] !== undefined) next[key] = patch[key];
     });
     if (next.remember === false) next.password = "";
-    try {
-      const value = encodeURIComponent(JSON.stringify(next));
-      document.cookie = `${sessionCookieName}=${value}; Path=/; Max-Age=31536000; SameSite=Lax`;
-    } catch (_error) {}
+    writeCookieValue(sessionCookieName, JSON.stringify(next), 31536000);
+    writeCookieValue("kabbak-url", next.apiBaseUrl || "", next.apiBaseUrl ? 31536000 : 0);
+    writeCookieValue("kabbak-key", next.apiKey || "", next.apiKey ? 31536000 : 0);
+    void writeDurableSession(next);
     return next;
   }
 
-  function persistConnectionSettings(settings) {
+  function openSessionDb() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) {
+        reject(new Error("indexedDB unavailable"));
+        return;
+      }
+      const request = window.indexedDB.open("kabbak-session", 1);
+      request.onupgradeneeded = () => {
+        if (!request.result.objectStoreNames.contains("session")) {
+          request.result.createObjectStore("session");
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  function writeDurableSession(record) {
+    return openSessionDb().then((db) => new Promise((resolve) => {
+      const tx = db.transaction("session", "readwrite");
+      tx.objectStore("session").put(record, "current");
+      tx.oncomplete = () => {
+        db.close();
+        resolve(true);
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve(false);
+      };
+    })).catch(() => false);
+  }
+
+  function readDurableSession() {
+    return openSessionDb().then((db) => new Promise((resolve) => {
+      const tx = db.transaction("session", "readonly");
+      const request = tx.objectStore("session").get("current");
+      request.onsuccess = () => {
+        db.close();
+        resolve(request.result && typeof request.result === "object" ? request.result : null);
+      };
+      request.onerror = () => {
+        db.close();
+        resolve(null);
+      };
+    })).catch(() => null);
+  }
+
+  function persistConnectionSettings(settings, options = {}) {
     let didPersist = true;
 
     try {
@@ -199,7 +266,7 @@
 
       if (settings.apiKey) {
         window.localStorage.setItem(apiKeyStorageKey, settings.apiKey);
-      } else {
+      } else if (options.forgetKey === true) {
         window.localStorage.removeItem(apiKeyStorageKey);
       }
     } catch (_error) {
@@ -217,7 +284,7 @@
       }
       if (settings.apiKey) {
         window.sessionStorage.setItem(apiKeyStorageKey, settings.apiKey);
-      } else {
+      } else if (options.forgetKey === true) {
         window.sessionStorage.removeItem(apiKeyStorageKey);
       }
     } catch (_error) {
@@ -277,6 +344,8 @@
     if (!storedApiKey && cookie?.apiKey) {
       storedApiKey = String(cookie.apiKey || "").trim();
     }
+    if (!storedBaseUrl) storedBaseUrl = readCookieValue("kabbak-url").trim();
+    if (!storedApiKey) storedApiKey = readCookieValue("kabbak-key").trim();
     if (storedBaseUrl || storedApiKey) {
       try {
         if (storedBaseUrl && !window.localStorage.getItem(apiBaseUrlStorageKey)) {
@@ -1046,7 +1115,8 @@
       try {
         window.sessionStorage.removeItem(apiKeyStorageKey);
       } catch (_error) {}
-      writeSessionCookie({ apiKey: "" });
+      writeSessionCookie({ apiKey: "", password: "" });
+      void writeDurableSession({ apiBaseUrl: this.getApiBaseUrl(), apiKey: "", username: "", password: "", remember: false });
       try {
         window.sessionStorage.setItem("kabbak-signed-out", "1");
       } catch (_error) {}
@@ -1068,7 +1138,9 @@
         ...previous,
         ...nextSettings
       });
-      const persistResult = persistConnectionSettings(current);
+      const persistResult = persistConnectionSettings(current, {
+        forgetKey: options.forgetKey === true
+      });
 
       this.apiBaseUrl = current.apiBaseUrl;
       this.apiKey = current.apiKey;
@@ -1097,6 +1169,27 @@
     },
     readSessionCookie,
     writeSessionCookie,
+    async hydrateDurableSession() {
+      const current = this.getConnectionSettings();
+      if (current.apiKey && current.apiBaseUrl) return current;
+      const stored = await readDurableSession();
+      const apiKey = current.apiKey || String(stored?.apiKey || readCookieValue("kabbak-key") || "").trim();
+      const apiBaseUrl = current.apiBaseUrl || String(stored?.apiBaseUrl || readCookieValue("kabbak-url") || "").trim();
+      if (!apiKey && !apiBaseUrl) return current;
+      if (apiKey === current.apiKey && apiBaseUrl === current.apiBaseUrl) return current;
+      return this.updateConnectionSettings({ apiBaseUrl, apiKey });
+    },
+    flushDurableSession() {
+      const current = this.getConnectionSettings();
+      const cookie = readSessionCookie() || {};
+      return writeDurableSession({
+        apiBaseUrl: current.apiBaseUrl,
+        apiKey: current.apiKey,
+        username: String(cookie.username || ""),
+        password: String(cookie.password || ""),
+        remember: cookie.remember !== false
+      });
+    },
     getConnectionStorageHealth,
     loadConfigDefaults,
     applyConnectedBranding,

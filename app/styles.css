@@ -908,6 +908,11 @@
         animation: none;
       }
     }
+    body.connection-has-session #connection-gate-account,
+    body.connection-has-session .connection-gate-method-row,
+    body.connection-has-session #connection-gate-advanced {
+      display: none !important;
+    }
     body.connection-gated {
       overflow: hidden;
     }
@@ -17811,6 +17816,10 @@
     .planner-btn:hover {
       border-color: var(--tt-accent);
     }
+    .planner-btn.is-active {
+      border-color: var(--tt-accent);
+      color: var(--tt-text-bright);
+    }
     .planner-primary {
       background: var(--tt-accent);
       border-color: var(--tt-accent);
@@ -18019,9 +18028,28 @@
         height: calc(100dvh - 56px);
         height: calc(100svh - 56px);
       }
-      .planner-calendar-wrap,
-      #calendar {
-        min-height: 62dvh;
+      #planner-section .planner-body {
+        display: flex;
+        flex-direction: column;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) auto;
+      }
+      #planner-section .planner-calendar-wrap {
+        flex: 1 1 auto;
+        min-height: 0;
+        height: auto;
+      }
+      #planner-section .planner-side {
+        position: relative;
+        flex: 0 0 auto;
+        width: auto;
+        max-height: 34%;
+        border-left: 0;
+        border-top: 1px solid var(--tt-border);
+        z-index: 2;
+      }
+      #planner-section.is-agenda-hidden .planner-side {
+        display: none !important;
       }
     }
     html[data-plugin-skin="layout-phone"] .planner-toolbar .planner-views,
@@ -18043,11 +18071,40 @@
       min-height: 0;
     }
     html[data-plugin-skin="layout-phone"] #planner-section .planner-shell,
-    html[data-plugin-skin="layout-phone"] #planner-section .planner-body,
-    html[data-plugin-skin="layout-phone"] #planner-section .planner-calendar-wrap,
-    html[data-plugin-skin="layout-phone"] #planner-section #calendar {
+    html[data-kabbak-native] #planner-section .planner-shell {
       min-height: 0;
       height: 100%;
+    }
+    html[data-plugin-skin="layout-phone"] #planner-section .planner-body,
+    html[data-kabbak-native] #planner-section .planner-body {
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 auto;
+      height: auto;
+      min-height: 0;
+    }
+    html[data-plugin-skin="layout-phone"] #planner-section .planner-calendar-wrap,
+    html[data-kabbak-native] #planner-section .planner-calendar-wrap,
+    html[data-plugin-skin="layout-phone"] #planner-section #calendar,
+    html[data-kabbak-native] #planner-section #calendar {
+      flex: 1 1 auto;
+      min-height: 0;
+      height: 100%;
+    }
+    html[data-plugin-skin="layout-phone"] #planner-section .planner-side,
+    html[data-kabbak-native] #planner-section .planner-side {
+      position: relative;
+      flex: 0 0 auto;
+      width: auto;
+      max-height: 34%;
+      overflow: auto;
+      border-left: 0;
+      border-top: 1px solid var(--tt-border);
+      z-index: 2;
+    }
+    html[data-plugin-skin="layout-phone"] #planner-section.is-agenda-hidden .planner-side,
+    html[data-kabbak-native] #planner-section.is-agenda-hidden .planner-side {
+      display: none !important;
     }
     .planner-settings-panel {
       display: grid;

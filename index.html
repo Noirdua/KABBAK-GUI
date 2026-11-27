@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="node_modules/@fontsource/amiri/arabic-700.css">
   <link rel="stylesheet" href="node_modules/@fontsource/noto-naskh-arabic/arabic-400.css">
   <link rel="stylesheet" href="node_modules/@fontsource/noto-rashi-hebrew/400.css">
-  <link rel="stylesheet" href="app/styles.css?v=20261127-phone-calendar">
+  <link rel="stylesheet" href="app/styles.css?v=20261127-phone-agenda">
   <link rel="stylesheet" href="app/ui-look.css?v=20260912-kind-active">
   <style>
     #app-loading-screen {
@@ -419,7 +419,17 @@
         document.documentElement.removeAttribute("data-kabbak-server-locked");
       }
       try {
-        if (window.TarotAppConfig && typeof window.TarotAppConfig.updateConnectionSettings === "function") {
+        var savedUrl = "";
+        var savedOrigin = "";
+        try {
+          savedUrl = String(window.localStorage.getItem("tarot-time-api-base-url") || "").trim();
+          savedOrigin = String(window.localStorage.getItem("tarot-time-api-base-url-origin") || "").trim();
+        } catch (storageError) {}
+        if (!savedUrl) {
+          savedUrl = String((window.TarotAppConfig && window.TarotAppConfig.getApiBaseUrl && window.TarotAppConfig.getApiBaseUrl()) || "").trim();
+        }
+        if (savedUrl && savedOrigin === "user") return shown;
+        if (window.TarotAppConfig && typeof window.TarotAppConfig.updateConnectionSettings === "function" && !savedUrl) {
           window.TarotAppConfig.updateConnectionSettings({ apiBaseUrl: shown }, { asDefault: true });
         }
       } catch (error) {}
@@ -3507,6 +3517,7 @@
           <button class="planner-view-btn" type="button" data-planner-view="agenda" role="tab">Agenda</button>
         </div>
         <div class="planner-actions">
+          <button id="planner-agenda-toggle" class="planner-btn" type="button" aria-pressed="true">Upcoming</button>
           <button id="planner-settings" class="page-settings-btn planner-settings-btn" type="button" data-page-settings data-settings-panel="#planner-settings-panel" data-settings-title="Calendar Settings" aria-haspopup="dialog" aria-expanded="false"><span class="page-settings-btn-icon" aria-hidden="true">⚙</span><span>Settings</span></button>
           <button id="planner-feed-toggle" class="planner-btn" type="button">Subscribe</button>
           <button id="planner-new" class="planner-btn planner-primary" type="button">New event</button>
@@ -3642,7 +3653,7 @@
   <script src="app/ui-theme.js?v=20261028-theme-server-default"></script>
   <script src="app/ui-look.js?v=20260826-looks-palettes"></script>
   <script src="app/astro-calcs.js?v=20260923-shared"></script>
-  <script src="app/app-config.js?v=20261127-remember-me"></script>
+  <script src="app/app-config.js?v=20261127-session-keep">
   <script src="app/fonts.js?v=20261016-enochian-font"></script>
   <script src="app/data-service.js?v=20261110-tarot-commentary-overlay-2"></script>
   <script src="app/ui-overlay.js?v=20260921-page-settings"></script>
@@ -3667,11 +3678,11 @@
 
   <script src="app/ui-home-calendar.js?v=20260807-sky-settings-v2"></script>
   <script src="app/ui-section-state.js?v=20260920-review-fixes"></script>
-  <script src="app/ui-planner.js?v=20261127-phone-calendar"></script>
+  <script src="app/ui-planner.js?v=20261127-phone-agenda"></script>
   <script src="app/ui-inbox.js?v=20261027-text-editor"></script>
   <script src="app/app-runtime.js?v=20260917-cleanup"></script>
   <script src="app/ui-cache-loader.js?v=20261026-splash-cache"></script>
-  <script src="app.js?v=20261127-remember-me"></script>
+  <script src="app.js?v=20261127-session-keep"></script>
   <script src="app/auth-signup.js?v=20261127-remember-me"></script>
   <div id="cache-loader-overlay" class="cache-loader-overlay" hidden aria-hidden="true">
     <div class="cache-loader-card" role="status" aria-live="polite">

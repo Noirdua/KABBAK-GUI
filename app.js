@@ -318,6 +318,33 @@ function syncAdminVisibility() {
   }
 }
 
+function readStartupSection() {
+  try {
+    const hash = String(window.location.hash || "").replace(/^#\/?/, "").split(/[?#]/)[0].trim().toLowerCase();
+    if (hash) return hash;
+    return String(window.localStorage.getItem("kabbak-active-section") || "").trim();
+  } catch (_error) {
+    return "";
+  }
+}
+
+function writeSectionHash(section) {
+  try {
+    const id = String(section || "").trim();
+    const url = new URL(window.location.href);
+    const nextHash = !id || id === "home" ? "" : `#${id}`;
+    const next = `${url.pathname}${url.search}${nextHash}`;
+    const current = `${url.pathname}${url.search}${url.hash}`;
+    if (next === current) return;
+    syncingAdminHash = true;
+    window.history.replaceState(window.history.state, "", next);
+    syncingAdminHash = false;
+    if (id) window.localStorage.setItem("kabbak-active-section", id);
+  } catch (_error) {
+    syncingAdminHash = false;
+  }
+}
+
 function isAdminDeepLink() {
   try {
     const path = String(window.location.pathname || "").replace(/\/+$/, "");
@@ -811,6 +838,8 @@ function showConnectionGate(message, tone = "default", connectionSettings = null
     connectionGateEl.hidden = false;
   }
   document.body.classList.add("connection-gated");
+  const savedKey = Boolean(String((connectionSettings || getConnectionSettings())?.apiKey || "").trim());
+  document.body.classList.toggle("connection-has-session", savedKey && tone !== "error");
   let finalMessage = message;
   const storageHealth = window.TarotAppConfig?.getConnectionStorageHealth?.();
   if (storageHealth === "session") {
@@ -825,6 +854,7 @@ function hideConnectionGate() {
     connectionGateEl.hidden = true;
   }
   document.body.classList.remove("connection-gated");
+  document.body.classList.remove("connection-has-session");
 }
 
 let backgroundReconnectTimer = null;
@@ -965,6 +995,7 @@ async function ensureConnectedApp(nextConnectionSettings = null, options = null)
   if (nextConnectionSettings) {
     window.TarotAppConfig?.updateConnectionSettings?.(configuredConnection);
     syncConnectionGateInputs(configuredConnection);
+    await window.TarotAppConfig?.flushDurableSession?.();
   }
 
   window.TarotAppConfig?.updateConnectionAccess?.(probeResult);
@@ -977,7 +1008,7 @@ async function ensureConnectedApp(nextConnectionSettings = null, options = null)
   } catch (_error) {}
   if (reveal) hideLoadingScreen();
   if (!hasRenderedConnectedShell) {
-    sectionStateUi.setActiveSection?.("home");
+    sectionStateUi.setActiveSection?.(readStartupSection() || "home");
     hasRenderedConnectedShell = true;
   }
 
@@ -1336,7 +1367,9 @@ document.addEventListener("connection:updated", () => {
 });
 
 document.addEventListener("section:changed", (event) => {
-  writeAdminHash(String(event?.detail?.activeSection || "") === "admin");
+  const section = String(event?.detail?.activeSection || "");
+  writeSectionHash(section);
+  writeAdminHash(section === "admin");
 });
 
 window.addEventListener("hashchange", () => {
@@ -1495,6 +1528,15 @@ document.addEventListener("connection:access-updated", () => {
   void refreshServerBranding();
 });
 
+window.addEventListener("pagehide", () => {
+  void window.TarotAppConfig?.flushDurableSession?.();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    void window.TarotAppConfig?.flushDurableSession?.();
+  }
+});
+
 (async () => {
   const gateUrl = String(document.getElementById("connection-gate-base-url")?.value || "").trim();
   if (gateUrl && !window.TarotAppConfig?.getApiBaseUrl?.()) {
@@ -1518,6 +1560,7 @@ document.addEventListener("connection:access-updated", () => {
 
   bindConnectionGate();
   bindApiLogout();
+  await window.TarotAppConfig?.hydrateDurableSession?.();
   const connected = await ensureConnectedApp(null, { reveal: false, deferWarm: true });
   if (connected) {
     await refreshServerBranding();

@@ -47,6 +47,7 @@
   let editingEventId = "";
   let loadToken = 0;
   const FILTER_STORAGE_KEY = "kabbak-planner-filters-v1";
+  const AGENDA_STORAGE_KEY = "kabbak-planner-agenda";
   // Calendar filter groups. "events" is the profile's own events; the rest map
   // to the subscription layers plus the local planetary-hour layer.
   const PLANNER_FILTERS = [
@@ -862,6 +863,33 @@
     body.appendChild(meta);
     item.appendChild(body);
     return item;
+  }
+
+  function isAgendaOpen() {
+    return document.getElementById("planner-section")?.classList.contains("is-agenda-hidden") !== true;
+  }
+
+  function readAgendaOpen() {
+    try {
+      return window.localStorage.getItem(AGENDA_STORAGE_KEY) !== "0";
+    } catch (_error) {
+      return true;
+    }
+  }
+
+  function setAgendaOpen(open) {
+    const section = document.getElementById("planner-section");
+    const button = el("planner-agenda-toggle");
+    const shown = open !== false;
+    section?.classList.toggle("is-agenda-hidden", !shown);
+    if (button) {
+      button.setAttribute("aria-pressed", shown ? "true" : "false");
+      button.classList.toggle("is-active", shown);
+    }
+    try {
+      window.localStorage.setItem(AGENDA_STORAGE_KEY, shown ? "1" : "0");
+    } catch (_error) {}
+    requestAnimationFrame(() => fitCalendar());
   }
 
   function renderAgenda() {
@@ -1827,6 +1855,10 @@
     });
     el("planner-new")?.addEventListener("click", () => openEditor(null));
     el("planner-feed-toggle")?.addEventListener("click", openFeed);
+    el("planner-agenda-toggle")?.addEventListener("click", () => {
+      setAgendaOpen(!isAgendaOpen());
+    });
+    setAgendaOpen(readAgendaOpen());
 
     el("planner-settings-subscribe")?.addEventListener("click", () => {
       closePlannerSettings();
