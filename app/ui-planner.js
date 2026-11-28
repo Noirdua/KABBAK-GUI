@@ -1558,17 +1558,68 @@
     return window.TarotDataService.buildApiUrl("/api/v1/calendar/feed.ics", { token });
   }
 
-  function copyText(value, okMessage) {
-    const text = String(value || "");
-    if (!text) return;
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(text).then(
+  function copyWithSelection(text) {
+    const mark = document.createElement("span");
+    mark.textContent = text;
+    mark.style.position = "fixed";
+    mark.style.top = "0";
+    mark.style.left = "0";
+    mark.style.whiteSpace = "pre";
+    mark.style.userSelect = "text";
+    mark.style.webkitUserSelect = "text";
+    mark.style.fontSize = "16px";
+    document.body.appendChild(mark);
+    const range = document.createRange();
+    range.selectNodeContents(mark);
+    const selection = window.getSelection();
+    const previous = selection && selection.rangeCount ? selection.getRangeAt(0) : null;
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    let copied = false;
+    try {
+      copied = document.execCommand("copy");
+    } catch (_error) {
+      copied = false;
+    }
+    selection?.removeAllRanges();
+    if (previous && selection) selection.addRange(previous);
+    mark.remove();
+    return copied;
+  }
+
+  function shareOrFail(text, okMessage) {
+    if (typeof navigator.share === "function") {
+      navigator.share({ title: "Calendar subscription", url: text }).then(
         () => setFeedStatus(okMessage || "URL copied."),
-        () => setFeedStatus("Could not copy. Select the URL and copy it manually.")
+        (error) => {
+          if (error?.name === "AbortError") return;
+          setFeedStatus("Could not copy. Select the URL and copy it manually.");
+        }
       );
       return;
     }
-    setFeedStatus("Select the URL and copy it manually.");
+    setFeedStatus("Could not copy. Select the URL and copy it manually.");
+  }
+
+  function copyText(value, okMessage) {
+    const text = String(value || "").trim();
+    if (!text) {
+      setFeedStatus("No URL to copy yet.");
+      return;
+    }
+    if (copyWithSelection(text)) {
+      setFeedStatus(okMessage || "URL copied.");
+      return;
+    }
+    const write = navigator.clipboard?.writeText;
+    if (typeof write === "function" && window.isSecureContext) {
+      write.call(navigator.clipboard, text).then(
+        () => setFeedStatus(okMessage || "URL copied."),
+        () => shareOrFail(text, okMessage)
+      );
+      return;
+    }
+    shareOrFail(text, okMessage);
   }
 
   async function mutateFeed(payload, pending) {
