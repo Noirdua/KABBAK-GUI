@@ -2625,61 +2625,219 @@
     syncActiveRecordingUi();
   }
 
+  function isIosDevice() {
+    return /iPad|iPhone|iPod/.test(navigator.userAgent)
+      || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  }
+
+  function requestMicrophone() {
+    const constraints = { audio: true };
+    if (navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function") {
+      return navigator.mediaDevices.getUserMedia(constraints);
+    }
+    const legacy = navigator.webkitGetUserMedia || navigator.mozGetUserMedia;
+    if (typeof legacy === "function") {
+      return new Promise((resolve, reject) => {
+        legacy.call(navigator, constraints, resolve, reject);
+      });
+    }
+    return null;
+  }
+
+  function openNativeAudioCapture(scene) {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "audio/*";
+    input.setAttribute("capture", "microphone");
+    input.style.position = "fixed";
+    input.style.left = "0";
+    input.style.top = "0";
+    input.style.opacity = "0";
+    document.body.appendChild(input);
+    input.addEventListener("change", () => {
+      const file = input.files && input.files[0];
+      if (file) appendFileAttachment(scene, file);
+      input.remove();
+    }, { once: true });
+    window.addEventListener("focus", () => {
+      window.setTimeout(() => input.remove(), 1500);
+    }, { once: true });
+    input.click();
+  }
+
+  function encodeWav(samples, sampleRate) {
+    const buffer = new ArrayBuffer(44 + samples.length * 2);
+    const view = new DataView(buffer);
+    const write = (offset, text) => {
+      for (let i = 0; i < text.length; i += 1) view.setUint8(offset + i, text.charCodeAt(i));
+    };
+    write(0, "RIFF");
+    view.setUint32(4, 36 + samples.length * 2, true);
+    write(8, "WAVE");
+    write(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    write(36, "data");
+    view.setUint32(40, samples.length * 2, true);
+    let offset = 44;
+    for (let i = 0; i < samples.length; i += 1) {
+      const sample = Math.max(-1, Math.min(1, samples[i]));
+      view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+      offset += 2;
+    }
+    return new Blob([buffer], { type: "audio/wav" });
+  }
+
+  function attachRecordingTimer() {
+    activeRecording.timer = window.setInterval(() => {
+      if (!activeRecording) return;
+      activeRecording.seconds += 1;
+      syncActiveRecordingUi();
+      if (activeRecording.seconds >= 60) stopActiveRecording();
+    }, 1000);
+    syncActiveRecordingUi();
+  }
+
+  function recordingFile(blob, mimeType, extension) {
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+    return new File([blob], `recording-${stamp}.${extension}`, { type: mimeType });
+  }
+
+  function startWavRecorder(scene, stream) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return false;
+    const context = new AudioCtx();
+    const source = context.createMediaStreamSource(stream);
+    const processor = context.createScriptProcessor(4096, 1, 1);
+    const samples = [];
+    processor.onaudioprocess = (event) => {
+      samples.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+    };
+    source.connect(processor);
+    processor.connect(context.destination);
+    void context.resume?.();
+    activeRecording = {
+      sceneId: scene.id,
+      stream,
+      seconds: 0,
+      timer: null,
+      recorder: {
+        state: "recording",
+        stop() {
+          this.state = "inactive";
+          try { processor.disconnect(); } catch (_error) {}
+          try { source.disconnect(); } catch (_error) {}
+          const length = samples.reduce((sum, chunk) => sum + chunk.length, 0);
+          const merged = new Float32Array(length);
+          let offset = 0;
+          samples.forEach((chunk) => {
+            merged.set(chunk, offset);
+            offset += chunk.length;
+          });
+          const sourceRate = context.sampleRate || 44100;
+          const ratio = Math.max(1, Math.round(sourceRate / 16000));
+          const downLength = Math.floor(merged.length / ratio);
+          const downsampled = new Float32Array(downLength);
+          for (let i = 0; i < downLength; i += 1) {
+            let sum = 0;
+            for (let j = 0; j < ratio; j += 1) sum += merged[i * ratio + j] || 0;
+            downsampled[i] = sum / ratio;
+          }
+          appendFileAttachment(scene, recordingFile(encodeWav(downsampled, sourceRate / ratio), "audio/wav", "wav"));
+          context.close?.().catch?.(() => {});
+        }
+      }
+    };
+    attachRecordingTimer();
+    return true;
+  }
+
+  function startMediaRecorder(scene, stream) {
+    if (typeof window.MediaRecorder !== "function") return false;
+    const candidates = isIosDevice()
+      ? ["audio/mp4", "audio/aac", "audio/webm"]
+      : ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+    const mimeType = candidates.find((type) => {
+      try { return MediaRecorder.isTypeSupported(type); } catch (_error) { return false; }
+    }) || "";
+    let recorder;
+    try {
+      recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+    } catch (_error) {
+      return false;
+    }
+    const chunks = [];
+    recorder.ondataavailable = (event) => {
+      if (event.data && event.data.size > 0) chunks.push(event.data);
+    };
+    recorder.onstop = () => {
+      const type = recorder.mimeType || mimeType || "audio/webm";
+      const extension = type.includes("mp4") || type.includes("aac") ? "m4a" : (type.includes("wav") ? "wav" : "webm");
+      appendFileAttachment(scene, recordingFile(new Blob(chunks, { type }), type, extension));
+    };
+    activeRecording = {
+      sceneId: scene.id,
+      recorder,
+      stream,
+      timer: null,
+      seconds: 0
+    };
+    try {
+      recorder.start();
+    } catch (_error) {
+      try { recorder.start(1000); } catch (_error2) { return false; }
+    }
+    attachRecordingTimer();
+    return true;
+  }
+
   function startRecording(scene) {
     if (activeRecording) {
       alert("A recording is already in progress in another scene.");
       return;
     }
-    if (!navigator.mediaDevices || !window.MediaRecorder) {
-      alert("Audio recording is not supported in this browser.");
+    if (!window.isSecureContext) {
+      if (isIosDevice() || navigator.maxTouchPoints > 0) {
+        openNativeAudioCapture(scene);
+        return;
+      }
+      alert("This page has to be opened over https before the browser will ask for the microphone.");
       return;
     }
-    navigator.mediaDevices.getUserMedia({ audio: true })
-      .then((stream) => {
-        const mimeType = MediaRecorder.isTypeSupported?.("audio/webm;codecs=opus")
-          ? "audio/webm;codecs=opus"
-          : (MediaRecorder.isTypeSupported?.("audio/mp4") ? "audio/mp4" : "");
-        const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-        const chunks = [];
-        let seconds = 0;
-
-        recorder.ondataavailable = (event) => {
-          if (event.data && event.data.size > 0) {
-            chunks.push(event.data);
-          }
-        };
-        recorder.onstop = () => {
-          window.clearInterval(activeRecording?.timer);
-          const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
-          const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-          const file = new File([blob], `recording-${stamp}.${(recorder.mimeType || "audio/webm").includes("mp4") ? "m4a" : "webm"}`, {
-            type: recorder.mimeType || "audio/webm"
-          });
-          appendFileAttachment(scene, file);
-        };
-
-        activeRecording = {
-          sceneId: scene.id,
-          recorder,
-          stream,
-          timer: null,
-          seconds: 0
-        };
-        recorder.start(1000);
-        activeRecording.timer = window.setInterval(() => {
-          if (!activeRecording) return;
-          activeRecording.seconds += 1;
-          syncActiveRecordingUi();
-          // Hard cap: stop after 60s to stay inside attachment limits.
-          if (activeRecording.seconds >= 60) {
-            stopActiveRecording();
-          }
-        }, 1000);
-        syncActiveRecordingUi();
-      })
-      .catch(() => {
-        alert("Microphone access was denied or unavailable.");
+    const getMic = requestMicrophone();
+    if (!getMic) {
+      if (isIosDevice() || navigator.maxTouchPoints > 0) {
+        openNativeAudioCapture(scene);
+        return;
+      }
+      alert("This browser does not expose a microphone to the page.");
+      return;
+    }
+    getMic.then((stream) => {
+      if (startMediaRecorder(scene, stream) || startWavRecorder(scene, stream)) return;
+      stream.getTracks().forEach((track) => {
+        try { track.stop(); } catch (_error) {}
       });
+      if (isIosDevice()) {
+        openNativeAudioCapture(scene);
+        return;
+      }
+      alert("This browser allowed the microphone, but could not start a recording.");
+    }).catch((error) => {
+      if (isIosDevice() || navigator.maxTouchPoints > 0) {
+        openNativeAudioCapture(scene);
+        return;
+      }
+      const blocked = error?.name === "NotAllowedError" || error?.name === "SecurityError";
+      alert(blocked
+        ? "The browser blocked the microphone. Allow Microphone for this site in Settings, then try Record again."
+        : "Microphone access was denied or unavailable.");
+    });
   }
 
   function syncActiveRecordingUi() {
