@@ -138,7 +138,7 @@
     ],
     profile: [
       "app/ui-post-editor.js?v=20261027-enochian-persist",
-      "app/ui-profile.js?v=20261201-ios-audio"
+      "app/ui-profile.js?v=20261201-ios-audio-2"
     ]
   };
 

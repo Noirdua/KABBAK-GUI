@@ -2809,21 +2809,11 @@
       alert("A recording is already in progress in another scene.");
       return;
     }
-    if (!window.isSecureContext) {
-      if (isIosDevice() || navigator.maxTouchPoints > 0) {
-        openNativeAudioCapture(scene);
-        return;
-      }
-      alert("This page has to be opened over https before the browser will ask for the microphone.");
-      return;
-    }
-    const getMic = requestMicrophone();
+    const getMic = window.isSecureContext ? requestMicrophone() : null;
     if (!getMic) {
-      if (isIosDevice() || navigator.maxTouchPoints > 0) {
-        openNativeAudioCapture(scene);
-        return;
-      }
-      alert("This browser does not expose a microphone to the page.");
+      alert(window.isSecureContext
+        ? "This browser did not give the page a microphone. Use Upload to add a voice memo recorded in your recorder app."
+        : "Browsers only give a web page the microphone over HTTPS. Open KABBAK over https:// to record here, or use Upload to add a voice memo from your recorder app.");
       return;
     }
     getMic.then((stream) => {
@@ -2831,20 +2821,12 @@
       stream.getTracks().forEach((track) => {
         try { track.stop(); } catch (_error) {}
       });
-      if (isIosDevice()) {
-        openNativeAudioCapture(scene);
-        return;
-      }
-      alert("This browser allowed the microphone, but could not start a recording.");
+      alert("The microphone was allowed, but this browser could not start a recording. Use Upload to add a voice memo instead.");
     }).catch((error) => {
-      if (isIosDevice() || navigator.maxTouchPoints > 0) {
-        openNativeAudioCapture(scene);
-        return;
-      }
       const blocked = error?.name === "NotAllowedError" || error?.name === "SecurityError";
       alert(blocked
-        ? "The browser blocked the microphone. Allow Microphone for this site in Settings, then try Record again."
-        : "Microphone access was denied or unavailable.");
+        ? "Microphone access was blocked. Allow Microphone for this site in Settings (or the app's Settings), then tap Record again. You can also use Upload."
+        : "Microphone access was denied or unavailable. Use Upload to add a voice memo instead.");
     });
   }
 
@@ -2990,7 +2972,7 @@
     recordBtn.type = "button";
     recordBtn.className = "profile-btn profile-attachment-btn att-record-btn";
     recordBtn.textContent = "🎙 Record";
-    recordBtn.title = "Record an audio note (max 60 seconds)";
+    recordBtn.title = "Record an audio note in the browser (needs HTTPS; max 60 seconds)";
     recordBtn.addEventListener("click", () => {
       if (activeRecording && activeRecording.sceneId === scene.id) {
         stopActiveRecording();
@@ -2998,6 +2980,13 @@
         startRecording(scene);
       }
     });
+
+    const uploadAudioBtn = document.createElement("button");
+    uploadAudioBtn.type = "button";
+    uploadAudioBtn.className = "profile-btn profile-attachment-btn";
+    uploadAudioBtn.textContent = "🎵 Upload";
+    uploadAudioBtn.title = "Add an audio file recorded in another app (e.g. Voice Memos)";
+    uploadAudioBtn.addEventListener("click", () => openNativeAudioCapture(scene));
 
     function renderList() {
       list.innerHTML = "";
@@ -3050,6 +3039,7 @@
     actions.appendChild(cameraBtn);
     actions.appendChild(videoBtn);
     actions.appendChild(recordBtn);
+    actions.appendChild(uploadAudioBtn);
     actions.appendChild(fileInput);
     actions.appendChild(captureInput);
     container.appendChild(span);
