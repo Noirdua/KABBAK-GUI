@@ -2644,25 +2644,33 @@
     return null;
   }
 
-  function openNativeAudioCapture(scene) {
+  function pickMediaFile(scene, accept, capture) {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = "audio/*";
-    input.setAttribute("capture", "microphone");
+    input.accept = accept;
+    if (capture) input.setAttribute("capture", capture);
     input.style.position = "fixed";
     input.style.left = "0";
     input.style.top = "0";
     input.style.opacity = "0";
     document.body.appendChild(input);
     input.addEventListener("change", () => {
-      const file = input.files && input.files[0];
-      if (file) appendFileAttachment(scene, file);
+      const files = Array.from(input.files || []);
+      files.forEach((file) => appendFileAttachment(scene, file));
       input.remove();
     }, { once: true });
     window.addEventListener("focus", () => {
       window.setTimeout(() => input.remove(), 1500);
     }, { once: true });
     input.click();
+  }
+
+  function openNativeAudioCapture(scene) {
+    pickMediaFile(scene, "audio/*");
+  }
+
+  function openNativeVideoCapture(scene) {
+    pickMediaFile(scene, "video/*", "environment");
   }
 
   function encodeWav(samples, sampleRate) {
@@ -2969,7 +2977,15 @@
       captureInput.value = "";
     });
 
-    // Audio recording.
+    // Video recording uses the device camera.
+    const videoBtn = document.createElement("button");
+    videoBtn.type = "button";
+    videoBtn.className = "profile-btn profile-attachment-btn";
+    videoBtn.textContent = "🎥 Video";
+    videoBtn.title = "Record a video with the camera";
+    videoBtn.addEventListener("click", () => openNativeVideoCapture(scene));
+
+    // Audio recording stays audio-only.
     const recordBtn = document.createElement("button");
     recordBtn.type = "button";
     recordBtn.className = "profile-btn profile-attachment-btn att-record-btn";
@@ -3032,6 +3048,7 @@
     actions.className = "profile-attachment-actions";
     actions.appendChild(addBtn);
     actions.appendChild(cameraBtn);
+    actions.appendChild(videoBtn);
     actions.appendChild(recordBtn);
     actions.appendChild(fileInput);
     actions.appendChild(captureInput);
