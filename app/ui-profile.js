@@ -361,9 +361,20 @@
     setView("notes");
   }
 
+  function handleInternalBack() {
+    if (!state.journalPageMode) {
+      return false;
+    }
+    if (state.notesMode === "editor") {
+      closeEditor();
+      return true;
+    }
+    return false;
+  }
+
   function handleNotesBack() {
     if (state.journalPageMode) {
-      if (state.journalView !== "diary" && state.notesMode === "editor") {
+      if (state.notesMode === "editor") {
         closeEditor();
         return;
       }
@@ -421,18 +432,25 @@
     const { filtersEl, noteListEl, noteEditorEl, noteNewBtn } = getElements();
     const editing = state.notesMode === "editor";
     const diary = state.journalView === "diary";
+    // The standalone Journal page is a home + editor flow: show the history home
+    // first, and swap to the editor only while composing or editing.
+    const pageDiary = diary && state.journalPageMode;
 
     if (filtersEl) {
-      filtersEl.hidden = diary ? false : editing;
+      filtersEl.hidden = pageDiary ? editing : (diary ? false : editing);
     }
     if (noteListEl) {
-      noteListEl.hidden = diary ? false : editing;
+      noteListEl.hidden = pageDiary ? editing : (diary ? false : editing);
     }
     if (noteEditorEl) {
-      noteEditorEl.hidden = diary ? false : !editing;
+      noteEditorEl.hidden = pageDiary ? !editing : (diary ? false : !editing);
+    }
+    const home = document.querySelector("#profile-notes-panel .journal-home");
+    if (home) {
+      home.hidden = editing;
     }
     if (noteNewBtn) {
-      noteNewBtn.hidden = diary || editing;
+      noteNewBtn.hidden = pageDiary ? editing : (diary || editing);
     }
     const deleteBtn = document.getElementById("profile-note-delete");
     if (deleteBtn) {
@@ -3441,23 +3459,48 @@
       notesCountEl.textContent = total === 1 ? "1 entry" : `${total} entries`;
     }
     if (!noteListEl) {
+      renderJournalStats();
       return;
     }
 
     noteListEl.innerHTML = "";
-    const notes = visibleNotes();
+    const diary = state.journalView === "diary";
+    let notes = visibleNotes();
+    if (diary) {
+      notes = notes.slice().sort((a, b) => (
+        String(b.occurredOn || "").localeCompare(String(a.occurredOn || ""))
+        || String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))
+      ));
+    }
 
     if (!notes.length) {
       const empty = document.createElement("div");
       empty.className = "profile-note-empty";
       empty.textContent = total
         ? "No entries in this view yet."
-        : "No entries yet. Start with a dream or waking note.";
+        : "No entries yet. Tap New Entry to record a dream or a waking note.";
       noteListEl.appendChild(empty);
+      renderJournalStats();
       return;
     }
 
+    const dayKeyFor = (note) => String(note.occurredOn || "").slice(0, 10) || String(note.updatedAt || "").slice(0, 10);
+    let lastDay = "";
     notes.forEach((note) => {
+      const dayKey = dayKeyFor(note);
+      if (diary && dayKey && dayKey !== lastDay) {
+        lastDay = dayKey;
+        const dayNotes = notes.filter((entry) => dayKeyFor(entry) === dayKey);
+        const dayAttachments = dayNotes.reduce((sum, entry) => sum + (Number(entry.attachmentCount) || 0), 0);
+        const header = document.createElement("div");
+        header.className = "journal-day-header";
+        const label = formatEntryDate(dayKey) || dayKey;
+        header.textContent = dayAttachments > 0
+          ? `${label} · ${dayAttachments} attachment${dayAttachments === 1 ? "" : "s"}`
+          : label;
+        noteListEl.appendChild(header);
+      }
+
       const button = document.createElement("button");
       button.type = "button";
       button.className = "profile-note-card";
@@ -3483,12 +3526,12 @@
       const meta = document.createElement("span");
       meta.className = "profile-note-card-meta";
       const sceneCount = Number(note.sceneCount) || 1;
-      let metaText = `${sceneCount} scene${sceneCount === 1 ? "" : "s"}`;
+      const parts = [`${sceneCount} scene${sceneCount === 1 ? "" : "s"}`];
       const attCount = Number(note.attachmentCount) || 0;
       if (attCount > 0) {
-        metaText += ` • ${attCount} attach${attCount === 1 ? "" : "s"}`;
+        parts.push(`📎 ${attCount}`);
       }
-      meta.textContent = metaText;
+      meta.textContent = parts.join(" · ");
 
       button.appendChild(top);
       button.appendChild(title);
@@ -3506,6 +3549,79 @@
       });
       noteListEl.appendChild(button);
     });
+
+    renderJournalStats();
+  }
+
+  function ensureJournalHome(panel) {
+    if (!(panel instanceof HTMLElement)) return null;
+    let home = panel.querySelector(".journal-home");
+    if (!home) {
+      home = document.createElement("div");
+      home.className = "journal-home";
+      const stats = document.createElement("div");
+      stats.id = "journal-home-stats";
+      stats.className = "journal-home-stats";
+      stats.setAttribute("aria-live", "polite");
+      home.appendChild(stats);
+      const details = panel.querySelector(".journal-diary-history");
+      const head = panel.querySelector(".profile-notebook-head");
+      if (details) details.before(home);
+      else if (head) head.after(home);
+      else panel.prepend(home);
+    }
+    return home;
+  }
+
+  function removeJournalHome(panel) {
+    panel?.querySelector?.(".journal-home")?.remove();
+  }
+
+  function renderJournalStats() {
+    const box = document.getElementById("journal-home-stats");
+    if (!box) return;
+    const notes = Array.isArray(state.notes) ? state.notes : [];
+    const total = notes.length;
+    const dreams = notes.filter((note) => note.kind === "dream").length;
+    const attachments = notes.reduce((sum, note) => sum + (Number(note.attachmentCount) || 0), 0);
+    const days = new Set();
+    const now = new Date();
+    const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+    let thisWeek = 0;
+    notes.forEach((note) => {
+      const key = String(note.occurredOn || note.updatedAt || "").slice(0, 10);
+      if (!key) return;
+      days.add(key);
+      const date = new Date(`${key}T00:00:00`);
+      if (!Number.isNaN(date.getTime()) && date >= weekStart) thisWeek += 1;
+    });
+    const tiles = [
+      ["Entries", total],
+      ["This week", thisWeek],
+      ["Dreams", dreams],
+      ["Days", days.size],
+      ["Attachments", attachments]
+    ];
+    box.innerHTML = "";
+    tiles.forEach(([label, value]) => {
+      const tile = document.createElement("div");
+      tile.className = "journal-stat";
+      const strong = document.createElement("strong");
+      strong.textContent = String(value);
+      const span = document.createElement("span");
+      span.textContent = label;
+      tile.append(strong, span);
+      box.appendChild(tile);
+    });
+  }
+
+  function returnToJournalHome() {
+    state.activeNoteId = "";
+    state.editing = false;
+    state.notesMode = "list";
+    renderNoteList();
+    syncNotesMode();
+    setStatus("");
   }
 
   function renderQuizProgress(progress) {
@@ -3551,6 +3667,46 @@
     ].filter(Boolean).join("\n\n");
   }
 
+  function buildHistoryAttachment(att) {
+    const chip = document.createElement("div");
+    chip.className = "journal-history-attachment";
+    const type = String(att?.type || "");
+    if (att?.data && type.startsWith("image/")) {
+      const img = document.createElement("img");
+      img.src = att.data;
+      img.alt = att.name || "attachment";
+      img.className = "journal-history-thumb";
+      img.addEventListener("click", () => showAttachmentPreview(att));
+      chip.appendChild(img);
+    } else if (att?.data && type.startsWith("audio/")) {
+      const audio = document.createElement("audio");
+      audio.controls = true;
+      audio.preload = "metadata";
+      audio.src = att.data;
+      audio.className = "journal-history-audio";
+      chip.appendChild(audio);
+    } else if (att?.data && type.startsWith("video/")) {
+      const video = document.createElement("video");
+      video.controls = true;
+      video.preload = "metadata";
+      video.src = att.data;
+      video.className = "journal-history-video";
+      chip.appendChild(video);
+    } else if (att?.data) {
+      const link = document.createElement("a");
+      link.href = att.data;
+      link.download = att.name || "attachment";
+      link.className = "journal-history-download";
+      link.textContent = `⬇ ${att.name || "Download"}`;
+      chip.appendChild(link);
+    }
+    const label = document.createElement("span");
+    label.className = "journal-history-attachment-name";
+    label.textContent = att?.name || "attachment";
+    chip.appendChild(label);
+    return chip;
+  }
+
   function buildHistoryNoteBody(note) {
     const wrap = document.createElement("div");
     wrap.className = "journal-history-detail";
@@ -3574,6 +3730,13 @@
       const text = document.createElement("p");
       text.textContent = historyPassageText(scene, note.kind) || "—";
       section.append(heading, text);
+      const attachments = Array.isArray(scene?.attachments) ? scene.attachments : [];
+      if (attachments.length) {
+        const list = document.createElement("div");
+        list.className = "journal-history-attachments";
+        attachments.forEach((att) => list.appendChild(buildHistoryAttachment(att)));
+        section.appendChild(list);
+      }
       wrap.appendChild(section);
     });
     return wrap;
@@ -3691,6 +3854,7 @@
     const list = document.getElementById("profile-note-list");
     const details = document.createElement("details");
     details.className = "journal-diary-history";
+    details.open = true;
     const summary = document.createElement("summary");
     summary.textContent = "History";
     const body = document.createElement("div");
@@ -3781,6 +3945,10 @@
   function closeEditor() {
     closeDreamInterpretation();
     if (state.journalView === "diary") {
+      if (state.journalPageMode) {
+        returnToJournalHome();
+        return;
+      }
       void beginNewEntry(state.kind || "waking");
       return;
     }
@@ -5869,6 +6037,13 @@
       await refreshProfile();
       syncInterpretButton();
       setStatus(state.kind === "dream" ? "Entry saved. Interpret when you are ready." : "Entry saved.");
+      if (state.journalView === "diary" && state.journalPageMode) {
+        state.activeNoteId = "";
+        state.editing = false;
+        state.notesMode = "list";
+        renderNoteList();
+        syncNotesMode();
+      }
     } catch (error) {
       setError(`Could not save the entry. ${error?.message || "Please try again."}`);
     } finally {
@@ -6852,17 +7027,19 @@
     root.appendChild(notesPanelEl);
     if (mode === "diary") {
       wrapDiaryHistory(notesPanelEl);
+      ensureJournalHome(notesPanelEl);
     }
 
+    state.notesMode = "list";
+    state.editing = false;
+    state.activeNoteId = "";
     fillQuickNoteComposerTime();
     renderNoteList();
     renderQuickNotes();
     syncNotesMode();
-    if (mode === "diary") {
-      void beginNewEntry("waking");
-    }
 
     return () => {
+      removeJournalHome(notesPanelEl);
       unwrapDiaryHistory(notesPanelEl);
       notesPanelEl.classList.remove("profile-notes-panel--page", "journal-view-diary", "journal-view-note");
       if (heading) {
@@ -6897,6 +7074,7 @@
     mountJournal,
     showJournalPage,
     releaseJournalPage,
+    handleInternalBack,
     recordQuizAttempt,
     refreshProfile
   };
