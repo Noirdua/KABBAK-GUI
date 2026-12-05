@@ -6014,10 +6014,11 @@
         scenes
       };
       let savedNote;
-      if (state.editing && state.activeNoteId) {
+      const noteId = String(state.activeNoteId || "").trim();
+      if (noteId) {
         savedNote = await service.requestJson(
           "PATCH",
-          service.buildApiUrl(`/api/v1/profile/notes/${encodeURIComponent(state.activeNoteId)}`),
+          service.buildApiUrl(`/api/v1/profile/notes/${encodeURIComponent(noteId)}`),
           payload
         );
       } else {
@@ -6028,22 +6029,17 @@
         );
       }
 
-      state.activeNoteId = savedNote?.id || "";
+      state.activeNoteId = String(savedNote?.id || savedNote?.note?.id || noteId || "").trim();
       state.editing = true;
+      state.notesMode = "editor";
       state.occurredOn = savedNote?.occurredOn || occurredOn;
       state.kind = savedNote?.kind === "dream" ? "dream" : state.kind;
       state.sleptAt = String(savedNote?.sleptAt || payload.sleptAt || "").trim();
       state.awokeAt = String(savedNote?.awokeAt || payload.awokeAt || "").trim();
       await refreshProfile();
       syncInterpretButton();
+      syncNotesMode();
       setStatus(state.kind === "dream" ? "Entry saved. Interpret when you are ready." : "Entry saved.");
-      if (state.journalView === "diary" && state.journalPageMode) {
-        state.activeNoteId = "";
-        state.editing = false;
-        state.notesMode = "list";
-        renderNoteList();
-        syncNotesMode();
-      }
     } catch (error) {
       setError(`Could not save the entry. ${error?.message || "Please try again."}`);
     } finally {

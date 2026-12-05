@@ -15919,6 +15919,12 @@
       border-top: 1px solid var(--tt-surface);
       padding-top: 14px;
     }
+    .profile-note-editor[hidden],
+    .profile-note-list[hidden],
+    .profile-note-filters[hidden],
+    .journal-home[hidden] {
+      display: none !important;
+    }
     .profile-field {
       display: grid;
       gap: 6px;
