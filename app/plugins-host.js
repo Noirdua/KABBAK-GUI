@@ -333,7 +333,7 @@
     }
     return service.buildApiUrl(
       `/api/v1/plugins/${encodeURIComponent(pluginName)}/${encodeURIComponent(fileName)}`,
-      { apiKey: service.getApiKey?.() || "" }
+      service.mediaAuthQuery?.() || { apiKey: service.getApiKey?.() || "" }
     );
   }
 
@@ -344,7 +344,7 @@
     }
     return service.buildApiUrl(
       `/api/v1/plugins/${encodeURIComponent(pluginName)}/files/${encodeURIComponent(dirName)}/${encodeURIComponent(fileName)}`,
-      { apiKey: service.getApiKey?.() || "" }
+      service.mediaAuthQuery?.() || { apiKey: service.getApiKey?.() || "" }
     );
   }
 
