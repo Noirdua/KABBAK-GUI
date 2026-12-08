@@ -1,6 +1,8 @@
 
 # KABBAK
 
+[![CI](https://github.com/Noirdua/KABBAK-GUI/actions/workflows/ci.yml/badge.svg)](https://github.com/Noirdua/KABBAK-GUI/actions/workflows/ci.yml)
+
 A web-based esoteric correspondence app for tarot, astrology, calendars, symbols, and related systems.
 
 [![Node.js](https://img.shields.io/badge/Node.js-18%2B-5FA04E?logo=node.js&logoColor=white)](https://nodejs.org/)
