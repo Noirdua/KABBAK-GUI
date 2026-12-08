@@ -5,7 +5,6 @@
   "use strict";
 
   const USERNAME_STORAGE_KEY = "tarot-time-account-username";
-  const PASSWORD_STORAGE_KEY = "tarot-time-account-password";
   const REMEMBER_STORAGE_KEY = "tarot-time-remember-me";
 
   function whenReady(callback) {
@@ -112,43 +111,65 @@
     }
 
     function readRememberedUsername() {
-      return readStored(USERNAME_STORAGE_KEY).trim() || String(sessionLogin().username || "").trim();
+      return readStored(USERNAME_STORAGE_KEY).trim()
+        || readSessionStored(USERNAME_STORAGE_KEY).trim()
+        || String(sessionLogin().username || "").trim();
     }
 
+    function readSessionStored(key) {
+      try {
+        return String(window.sessionStorage.getItem(key) || "");
+      } catch (_error) {
+        return "";
+      }
+    }
+
+    function writeSessionStored(key, value) {
+      try {
+        if (value) window.sessionStorage.setItem(key, value);
+        else window.sessionStorage.removeItem(key);
+      } catch (_error) {}
+    }
+
+    // "Remember me" only ever keeps the API key (the session) and the username,
+    // never the password. It defaults to off: remembered = explicit "1".
     function rememberEnabled() {
-      const stored = readStored(REMEMBER_STORAGE_KEY).trim().toLowerCase();
-      if (stored === "0" || stored === "false" || stored === "off") return false;
-      if (stored === "1" || stored === "true" || stored === "on") return true;
-      return sessionLogin().remember !== false;
+      const stored = (readStored(REMEMBER_STORAGE_KEY) || readSessionStored(REMEMBER_STORAGE_KEY)).trim().toLowerCase();
+      if (stored) return stored === "1" || stored === "true" || stored === "on";
+      return sessionLogin().remember === true;
     }
 
-    function readRememberedPassword() {
-      if (!rememberEnabled()) return "";
-      return readStored(PASSWORD_STORAGE_KEY) || String(sessionLogin().password || "");
-    }
-
-    function rememberLogin(username, password, remember) {
-      const name = String(username || "").trim();
-      const keep = remember !== false;
-      writeStored(USERNAME_STORAGE_KEY, name);
+    // The remember flag decides where app-config keeps the API key, so it is
+    // written before the connection settings are saved.
+    function writeRememberFlag(keep) {
       writeStored(REMEMBER_STORAGE_KEY, keep ? "1" : "0");
-      writeStored(PASSWORD_STORAGE_KEY, keep ? String(password || "") : "");
+      writeSessionStored(REMEMBER_STORAGE_KEY, keep ? "1" : "0");
+    }
+
+    function rememberLogin(username, _password, remember) {
+      const name = String(username || "").trim();
+      const keep = remember === true;
+      writeRememberFlag(keep);
+      writeStored(USERNAME_STORAGE_KEY, keep ? name : "");
+      writeSessionStored(USERNAME_STORAGE_KEY, keep ? "" : name);
       window.TarotAppConfig?.writeSessionCookie?.({
         username: name,
-        password: keep ? String(password || "") : "",
         remember: keep
       });
     }
 
+    // Gate "Connect" with a typed key, and boot: record the checkbox choice so
+    // the key is persisted (or kept for this browser session only) accordingly.
+    function syncRememberChoice() {
+      if (!rememberEl) return;
+      writeRememberFlag(rememberEl.checked === true);
+    }
+
     function prefillRemembered() {
       const username = readRememberedUsername();
-      const password = readRememberedPassword();
       if (rememberEl) rememberEl.checked = rememberEnabled();
       if (username && loginUsernameEl && !String(loginUsernameEl.value || "").trim()) {
         loginUsernameEl.value = username;
-      }
-      if (password && loginPasswordEl && !loginPasswordEl.value) {
-        loginPasswordEl.value = password;
       }
     }
 
@@ -583,7 +604,7 @@
 
         state.username = username;
         state.email = email;
-          rememberLogin(username || state.identifier, password, rememberEl ? rememberEl.checked : true);
+          rememberLogin(username || state.identifier, password, rememberEl ? rememberEl.checked : false);
         if (loginUsernameEl) loginUsernameEl.value = username;
         if (verifyEmailEl) verifyEmailEl.textContent = email;
         if (verifyCodeEl) verifyCodeEl.value = "";
@@ -678,7 +699,7 @@
           return;
         }
         state.username = username;
-        rememberLogin(username, password, rememberEl ? rememberEl.checked : true);
+        rememberLogin(username, password, rememberEl ? rememberEl.checked : false);
         try { window.sessionStorage.removeItem("kabbak-signed-out"); } catch (_error) {}
         if (loginPasswordEl && rememberEl && !rememberEl.checked) loginPasswordEl.value = "";
         finishConnect(result.data?.apiKey, result.data?.expiresAt);
@@ -753,7 +774,7 @@
         const username = result.data?.account?.username;
         if (username) {
           if (loginUsernameEl) loginUsernameEl.value = username;
-        rememberLogin(username, password, rememberEl ? rememberEl.checked : true);
+        rememberLogin(username, password, rememberEl ? rememberEl.checked : false);
         }
         const apiKey = result.data?.apiKey;
         if (apiKey) {
@@ -827,9 +848,16 @@
     }
     rememberEl?.addEventListener("change", () => {
       const username = String(loginUsernameEl?.value || "").trim() || readRememberedUsername();
-      const password = String(loginPasswordEl?.value || "") || readRememberedPassword();
-      rememberLogin(username, password, rememberEl.checked);
+      rememberLogin(username, "", rememberEl.checked);
+      // Re-save the current connection so the key moves between persistent and
+      // session-only storage right away.
+      const config = window.TarotAppConfig;
+      const current = config?.getConnectionSettings?.();
+      if (current) config.updateConnectionSettings?.(current);
     });
+    connectEl?.addEventListener("click", () => {
+      syncRememberChoice();
+    }, true);
     verifyEl.addEventListener("click", () => { void submitVerify(); });
     resendEl.addEventListener("click", () => { void submitResend(); });
     captchaRefreshEl?.addEventListener("click", () => { void refreshChallenge(); });
@@ -1001,29 +1029,10 @@
     if (rememberedUsername) loginPasswordEl?.focus();
     void probeServerHealth();
 
-    let rememberedLoginStarted = false;
+    // Auto-login after a reload uses the saved API key (handled by app.js and
+    // app-config), never a stored password. Kept as a no-op for callers.
     async function tryRememberedLogin() {
-      if (rememberedLoginStarted) return null;
-      try {
-        if (window.sessionStorage.getItem("kabbak-signed-out") === "1") return null;
-      } catch (_error) {}
-      const username = readRememberedUsername();
-      const password = readRememberedPassword();
-      const apiBaseUrl = resolvedBaseUrl();
-      if (!rememberEnabled() || !username || !password || !apiBaseUrl) return null;
-      rememberedLoginStarted = true;
-      if (loginUsernameEl) loginUsernameEl.value = username;
-      if (loginPasswordEl) loginPasswordEl.value = password;
-      const result = await apiPost("/auth/login", { username, password });
-      if (!result.ok || !result.data?.apiKey) {
-        rememberedLoginStarted = false;
-        return null;
-      }
-      rememberLogin(username, password, true);
-      try { window.sessionStorage.removeItem("kabbak-signed-out"); } catch (_error) {}
-      if (baseUrlEl) baseUrlEl.value = apiBaseUrl;
-      if (keyEl) keyEl.value = result.data.apiKey;
-      return { apiBaseUrl, apiKey: result.data.apiKey };
+      return null;
     }
 
     window.TarotAuthSignup = {

@@ -3,6 +3,12 @@
   const apiBaseUrlOriginKey = "tarot-time-api-base-url-origin";
   const apiKeyStorageKey = "tarot-time-api-key";
   const sessionCookieName = "kabbak-session";
+  // Legacy plaintext-password storage (never written any more; purged on load).
+  const legacyPasswordStorageKey = "tarot-time-account-password";
+  // Persistent copies (localStorage + cookies) are only written when the user
+  // ticked "Remember me". "0" = session only; unset = legacy device, keep.
+  const rememberStorageKey = "tarot-time-remember-me";
+  const REMEMBERED_SESSION_MAX_AGE = 30 * 24 * 60 * 60; // 30 days (was 1 year)
   const defaultConnectionAccess = Object.freeze({
     connected: false,
     apiKeyRequired: false,
@@ -136,12 +142,14 @@
     try {
       const currentUrl = new URL(window.location.href);
       const hadApiKeyParam = currentUrl.searchParams.has("apiKey") || currentUrl.searchParams.has("api_key");
-      if (!hadApiKeyParam) {
+      const hadBaseUrlParam = currentUrl.searchParams.has("apiBaseUrl");
+      if (!hadApiKeyParam && !hadBaseUrlParam) {
         return;
       }
 
       currentUrl.searchParams.delete("apiKey");
       currentUrl.searchParams.delete("api_key");
+      currentUrl.searchParams.delete("apiBaseUrl");
       const nextUrl = `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`;
       window.history.replaceState(window.history.state, "", nextUrl);
     } catch (_error) {
@@ -161,12 +169,96 @@
     return "";
   }
 
+  // maxAge: seconds for a persistent cookie, 0 to delete, null for a
+  // browser-session cookie (cleared when the browser closes).
   function writeCookieValue(name, value, maxAge) {
     try {
       const encoded = encodeURIComponent(String(value || ""));
       const secure = window.location.protocol === "https:" ? "; Secure" : "";
-      document.cookie = `${name}=${encoded}; Path=/; Max-Age=${maxAge}; SameSite=Lax${secure}`;
+      const lifetime = maxAge === null || maxAge === undefined ? "" : `; Max-Age=${maxAge}`;
+      document.cookie = `${name}=${encoded}; Path=/${lifetime}; SameSite=Lax${secure}`;
     } catch (_error) {}
+  }
+
+  function readStorageFlag(key) {
+    try {
+      const local = window.localStorage.getItem(key);
+      if (local !== null) return String(local).trim().toLowerCase();
+    } catch (_error) {}
+    try {
+      const session = window.sessionStorage.getItem(key);
+      if (session !== null) return String(session).trim().toLowerCase();
+    } catch (_error) {}
+    return null;
+  }
+
+  // True when persistent copies of the connection must not be written.
+  function isSessionOnlyConnection() {
+    const flag = readStorageFlag(rememberStorageKey);
+    return flag === "0" || flag === "false" || flag === "off";
+  }
+
+  function hasStoredApiKeyCopy() {
+    for (const storageName of ["localStorage", "sessionStorage"]) {
+      try {
+        if (String(window[storageName].getItem(apiKeyStorageKey) || "").trim()) return true;
+      } catch (_error) {}
+    }
+    if (String(readSessionCookie()?.apiKey || "").trim()) return true;
+    return Boolean(readCookieValue("kabbak-key").trim());
+  }
+
+  // Devices that were signed in before "Remember me" defaulted to off never
+  // stored a choice. Keep their saved key persistent (as before) and record
+  // that as remembered, so an upgrade does not silently sign them out.
+  // IndexedDB is checked later in hydrateDurableSession.
+  function migrateLegacyRememberChoice() {
+    if (readStorageFlag(rememberStorageKey) !== null) return;
+    if (!hasStoredApiKeyCopy()) return;
+    try {
+      window.localStorage.setItem(rememberStorageKey, "1");
+    } catch (_error) {}
+  }
+
+  function connectionCookieMaxAge(hasValue) {
+    if (!hasValue) return 0;
+    return isSessionOnlyConnection() ? null : REMEMBERED_SESSION_MAX_AGE;
+  }
+
+  // Remove any plaintext password saved by older versions: localStorage,
+  // sessionStorage, the kabbak-session cookie, and the IndexedDB session copy.
+  function purgeLegacyStoredPassword() {
+    for (const storageName of ["localStorage", "sessionStorage"]) {
+      try {
+        window[storageName].removeItem(legacyPasswordStorageKey);
+      } catch (_error) {}
+    }
+
+    const cookie = readSessionCookie();
+    if (cookie && Object.prototype.hasOwnProperty.call(cookie, "password")) {
+      writeSessionCookie({});
+    }
+
+    void openSessionDb().then((db) => new Promise((resolve) => {
+      const tx = db.transaction("session", "readwrite");
+      const store = tx.objectStore("session");
+      const request = store.get("current");
+      request.onsuccess = () => {
+        const record = request.result;
+        if (record && typeof record === "object" && Object.prototype.hasOwnProperty.call(record, "password")) {
+          const { password: _legacyPassword, ...rest } = record;
+          store.put(rest, "current");
+        }
+      };
+      tx.oncomplete = () => {
+        db.close();
+        resolve(true);
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve(false);
+      };
+    })).catch(() => false);
   }
 
   function readSessionCookie() {
@@ -180,23 +272,34 @@
     }
   }
 
+  // Session record shared by the kabbak-session cookie and IndexedDB. It holds
+  // the API base URL, the API key (the session) and the username — never a
+  // password. Legacy `password` fields are dropped here and on load.
   function writeSessionCookie(patch) {
     const current = readSessionCookie() || {};
     const next = {
       apiBaseUrl: String(current.apiBaseUrl || ""),
       apiKey: String(current.apiKey || ""),
       username: String(current.username || ""),
-      password: String(current.password || ""),
-      remember: current.remember !== false
+      remember: current.remember === true
     };
     Object.keys(patch || {}).forEach((key) => {
+      if (key === "password") return;
       if (patch[key] !== undefined) next[key] = patch[key];
     });
-    if (next.remember === false) next.password = "";
-    writeCookieValue(sessionCookieName, JSON.stringify(next), 31536000);
-    writeCookieValue("kabbak-url", next.apiBaseUrl || "", next.apiBaseUrl ? 31536000 : 0);
-    writeCookieValue("kabbak-key", next.apiKey || "", next.apiKey ? 31536000 : 0);
-    void writeDurableSession(next);
+
+    const hasContent = Boolean(next.apiBaseUrl || next.apiKey || next.username);
+    const maxAge = connectionCookieMaxAge(hasContent);
+    writeCookieValue(sessionCookieName, hasContent ? JSON.stringify(next) : "", maxAge);
+    writeCookieValue("kabbak-url", next.apiBaseUrl || "", connectionCookieMaxAge(Boolean(next.apiBaseUrl)));
+    writeCookieValue("kabbak-key", next.apiKey || "", connectionCookieMaxAge(Boolean(next.apiKey)));
+
+    // IndexedDB survives browser restarts, so it only mirrors remembered sessions.
+    if (isSessionOnlyConnection()) {
+      void writeDurableSession({ apiBaseUrl: next.apiBaseUrl, apiKey: "", username: "", remember: false });
+    } else {
+      void writeDurableSession(next);
+    }
     return next;
   }
 
@@ -250,21 +353,21 @@
   function persistConnectionSettings(settings, options = {}) {
     let didPersist = true;
 
+    const sessionOnly = isSessionOnlyConnection();
+
     try {
-      const params = new URLSearchParams(window.location.search || "");
-      const queryValue = String(params.get("apiBaseUrl") || "").trim();
-
-      if (queryValue) {
-        window.localStorage.setItem(apiBaseUrlStorageKey, normalizeBaseUrl(queryValue));
-      }
-
+      // The server address is not a credential and stays saved either way.
       if (settings.apiBaseUrl) {
         window.localStorage.setItem(apiBaseUrlStorageKey, settings.apiBaseUrl);
       } else {
         window.localStorage.removeItem(apiBaseUrlStorageKey);
       }
 
-      if (settings.apiKey) {
+      if (sessionOnly) {
+        // Not remembered: keep the persistent key copy empty so a later browser
+        // session starts signed out. sessionStorage below keeps this tab going.
+        window.localStorage.removeItem(apiKeyStorageKey);
+      } else if (settings.apiKey) {
         window.localStorage.setItem(apiKeyStorageKey, settings.apiKey);
       } else if (options.forgetKey === true) {
         window.localStorage.removeItem(apiKeyStorageKey);
@@ -311,13 +414,6 @@
     let storedApiKey = "";
 
     try {
-      const params = new URLSearchParams(window.location.search || "");
-      const queryValue = String(params.get("apiBaseUrl") || "").trim();
-
-      if (queryValue) {
-        window.localStorage.setItem(apiBaseUrlStorageKey, normalizeBaseUrl(queryValue));
-      }
-
       storedBaseUrl = String(window.localStorage.getItem(apiBaseUrlStorageKey) || "").trim();
       storedApiKey = String(window.localStorage.getItem(apiKeyStorageKey) || "").trim();
     } catch (_error) {
@@ -351,7 +447,7 @@
         if (storedBaseUrl && !window.localStorage.getItem(apiBaseUrlStorageKey)) {
           window.localStorage.setItem(apiBaseUrlStorageKey, storedBaseUrl);
         }
-        if (storedApiKey && !window.localStorage.getItem(apiKeyStorageKey)) {
+        if (storedApiKey && !isSessionOnlyConnection() && !window.localStorage.getItem(apiKeyStorageKey)) {
           window.localStorage.setItem(apiKeyStorageKey, storedApiKey);
         }
       } catch (_error) {}
@@ -1017,7 +1113,90 @@
     }
   }
 
+  function normalizeComparableBaseUrl(value) {
+    const normalized = normalizeBaseUrl(value);
+    if (!normalized) return "";
+    try {
+      const url = new URL(normalized);
+      const path = url.pathname.replace(/\/+$/, "");
+      return `${url.protocol}//${url.host.toLowerCase()}${path}`;
+    } catch (_error) {
+      return normalized.toLowerCase();
+    }
+  }
+
+  // Servers a ?apiBaseUrl= link may select without asking: the server already
+  // saved on this device, the GUI's own origin, config.json's apiBaseUrl, and
+  // loopback servers while the GUI itself runs on loopback (local development).
+  function isTrustedQueryApiBaseUrl(candidate, savedBaseUrl) {
+    const target = normalizeComparableBaseUrl(candidate);
+    if (!target) return false;
+    const trusted = [savedBaseUrl, window.location.origin];
+    try {
+      trusted.push(readSameOriginConfigSync()?.apiBaseUrl);
+    } catch (_error) {}
+    if (trusted.some((value) => value && normalizeComparableBaseUrl(value) === target)) {
+      return true;
+    }
+    return isLoopbackUrl(candidate) && isLoopbackHost(window.location.hostname);
+  }
+
+  // ?apiBaseUrl= used to overwrite the saved API server silently, so a crafted
+  // link could point the app (and the saved key) at an attacker's server.
+  // Now: trusted values apply as before; anything else needs an explicit
+  // confirmation; and switching to a different server always drops the saved
+  // key so it is never sent to a server the user did not sign in to.
+  function applyQueryApiBaseUrl() {
+    let requested = "";
+    try {
+      const params = new URLSearchParams(window.location.search || "");
+      requested = normalizeBaseUrl(params.get("apiBaseUrl"));
+    } catch (_error) {
+      return;
+    }
+    if (!requested) return;
+
+    let parsed = null;
+    try {
+      parsed = new URL(requested);
+    } catch (_error) {}
+    if (!parsed || (parsed.protocol !== "http:" && parsed.protocol !== "https:") || parsed.username || parsed.password) {
+      return;
+    }
+
+    const saved = readConfiguredConnectionSettings();
+    if (normalizeComparableBaseUrl(saved.apiBaseUrl) === normalizeComparableBaseUrl(requested)) {
+      return;
+    }
+
+    if (!isTrustedQueryApiBaseUrl(requested, saved.apiBaseUrl)) {
+      const current = saved.apiBaseUrl ? `\n\nCurrent server: ${saved.apiBaseUrl}` : "";
+      const accepted = window.confirm(
+        `This link wants to connect KABBAK to a different API server:\n\n${requested}${current}\n\n`
+        + "Only continue if you trust this server. You will need to sign in again."
+      );
+      if (!accepted) return;
+    }
+
+    try {
+      window.localStorage.setItem(apiBaseUrlStorageKey, requested);
+    } catch (_error) {}
+    try {
+      window.sessionStorage.setItem(apiBaseUrlStorageKey, requested);
+    } catch (_error) {}
+    try {
+      window.localStorage.removeItem(apiKeyStorageKey);
+      window.sessionStorage.removeItem(apiKeyStorageKey);
+    } catch (_error) {}
+    writeBaseUrlOrigin("user");
+    writeSessionCookie({ apiBaseUrl: requested, apiKey: "", username: "" });
+    void writeDurableSession({ apiBaseUrl: requested, apiKey: "", username: "", remember: false });
+  }
+
+  applyQueryApiBaseUrl();
   stripLegacyCredentialParams();
+  migrateLegacyRememberChoice();
+  purgeLegacyStoredPassword();
 
   const initialConnectionSettings = readConfiguredConnectionSettings();
   const initialConnectionAccess = normalizeConnectionAccess(null);
@@ -1115,8 +1294,8 @@
       try {
         window.sessionStorage.removeItem(apiKeyStorageKey);
       } catch (_error) {}
-      writeSessionCookie({ apiKey: "", password: "" });
-      void writeDurableSession({ apiBaseUrl: this.getApiBaseUrl(), apiKey: "", username: "", password: "", remember: false });
+      writeSessionCookie({ apiKey: "" });
+      void writeDurableSession({ apiBaseUrl: this.getApiBaseUrl(), apiKey: "", username: "", remember: false });
       try {
         window.sessionStorage.setItem("kabbak-signed-out", "1");
       } catch (_error) {}
@@ -1172,7 +1351,12 @@
     async hydrateDurableSession() {
       const current = this.getConnectionSettings();
       if (current.apiKey && current.apiBaseUrl) return current;
-      const stored = await readDurableSession();
+      const stored = isSessionOnlyConnection() ? null : await readDurableSession();
+      if (readStorageFlag(rememberStorageKey) === null && String(stored?.apiKey || "").trim()) {
+        try {
+          window.localStorage.setItem(rememberStorageKey, "1");
+        } catch (_error) {}
+      }
       const apiKey = current.apiKey || String(stored?.apiKey || readCookieValue("kabbak-key") || "").trim();
       const apiBaseUrl = current.apiBaseUrl || String(stored?.apiBaseUrl || readCookieValue("kabbak-url") || "").trim();
       if (!apiKey && !apiBaseUrl) return current;
@@ -1182,12 +1366,12 @@
     flushDurableSession() {
       const current = this.getConnectionSettings();
       const cookie = readSessionCookie() || {};
+      const sessionOnly = isSessionOnlyConnection();
       return writeDurableSession({
         apiBaseUrl: current.apiBaseUrl,
-        apiKey: current.apiKey,
-        username: String(cookie.username || ""),
-        password: String(cookie.password || ""),
-        remember: cookie.remember !== false
+        apiKey: sessionOnly ? "" : current.apiKey,
+        username: sessionOnly ? "" : String(cookie.username || ""),
+        remember: cookie.remember === true
       });
     },
     getConnectionStorageHealth,
