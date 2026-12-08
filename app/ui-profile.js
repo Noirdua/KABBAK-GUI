@@ -4441,7 +4441,7 @@
     const service = window.TarotDataService;
     if (!service) return "";
     return service.buildApiUrl(`/api/v1/profile/${kind}`, {
-      apiKey: service.getApiKey(),
+      ...(service.mediaAuthQuery?.() || { apiKey: service.getApiKey() }),
       v: state.mediaStamp || "1"
     });
   }

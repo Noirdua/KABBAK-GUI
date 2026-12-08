@@ -336,8 +336,65 @@
     return activeSection === "home" || activeSection === "sky";
   }
 
+  // Media auth. <img>/<audio>/<script> cannot send headers, so media URLs carry
+  // either a short-lived signed token (`ms`, from POST /media/token) or, against
+  // an older API without that route (404/405), the legacy `apiKey` query param.
+  // The long-lived key is only used as that fallback (and until the first token
+  // arrives); the token is refreshed before it expires.
+  const mediaAuth = { mode: "unknown", key: "", token: "", expiresAtMs: 0, timer: null, inflight: null };
+
+  function resetMediaAuth(apiKey) {
+    if (mediaAuth.timer) clearTimeout(mediaAuth.timer);
+    Object.assign(mediaAuth, { mode: "unknown", key: apiKey, token: "", expiresAtMs: 0, timer: null, inflight: null });
+  }
+
+  function refreshMediaAuth() {
+    const apiKey = getApiKey();
+    const url = buildApiUrl("/api/v1/media/token");
+    if (!apiKey || !url) return Promise.resolve(mediaAuth.mode);
+    if (mediaAuth.key !== apiKey) resetMediaAuth(apiKey);
+    if (mediaAuth.inflight) return mediaAuth.inflight;
+    const forKey = apiKey;
+    mediaAuth.inflight = requestJson("POST", url, { purpose: "media" })
+      .then((payload) => {
+        if (mediaAuth.key !== forKey) return mediaAuth.mode;
+        const token = String(payload?.token || "").trim();
+        if (!token) {
+          mediaAuth.mode = "open";
+          return mediaAuth.mode;
+        }
+        const ttlMs = Math.max(30000, Number(payload?.ttlSeconds || 300) * 1000);
+        mediaAuth.mode = "signed";
+        mediaAuth.token = token;
+        mediaAuth.expiresAtMs = Date.parse(payload?.expiresAt) || Date.now() + ttlMs;
+        if (mediaAuth.timer) clearTimeout(mediaAuth.timer);
+        const delay = Math.max(15000, Math.min(ttlMs * 0.6, mediaAuth.expiresAtMs - Date.now() - 30000));
+        mediaAuth.timer = setTimeout(() => { mediaAuth.inflight = null; refreshMediaAuth().catch(() => {}); }, delay);
+        return mediaAuth.mode;
+      })
+      .catch((error) => {
+        if (mediaAuth.key === forKey && (error?.status === 404 || error?.status === 405)) {
+          mediaAuth.mode = "legacy";
+        }
+        return mediaAuth.mode;
+      })
+      .finally(() => { mediaAuth.inflight = null; });
+    return mediaAuth.inflight;
+  }
+
+  // Query params that authenticate a media URL (empty object when none needed).
+  function mediaAuthQuery() {
+    const apiKey = getApiKey();
+    if (!apiKey) return {};
+    if (mediaAuth.key !== apiKey) resetMediaAuth(apiKey);
+    if (mediaAuth.mode === "signed") return { ms: mediaAuth.token };
+    if (mediaAuth.mode === "open") return {};
+    if (mediaAuth.mode === "unknown") refreshMediaAuth().catch(() => {});
+    return { apiKey };
+  }
+
   function toApiAssetUrl(assetPath) {
-    const { apiBaseUrl, apiKey } = resolveConnectionSettings();
+    const { apiBaseUrl } = resolveConnectionSettings();
     const normalizedAssetPath = String(assetPath || "")
       .trim()
       .replace(/^\/+/, "")
@@ -348,9 +405,7 @@
     }
 
     const url = new URL(`/api/v1/assets/${encodePathSegments(normalizedAssetPath)}`, `${apiBaseUrl}/`);
-    if (apiKey) {
-      url.searchParams.set("apiKey", apiKey);
-    }
+    Object.entries(mediaAuthQuery()).forEach(([name, value]) => url.searchParams.set(name, value));
 
     return url.toString();
   }
@@ -1469,12 +1524,12 @@
     return requestJson("GET", buildApiUrl(`/api/v1/profile/directory/users/${encodeURIComponent(clientId)}`));
   }
 
-  // <img> cannot send headers, so directory avatars/banners carry the apiKey on
-  // the query string like other media.
+  // <img> cannot send headers, so directory avatars/banners carry a short-lived
+  // signed token (or the legacy apiKey against an older API).
   function buildDirectoryImageUrl(clientId, kind = "avatar") {
     return buildApiUrl(
       `/api/v1/profile/directory/users/${encodeURIComponent(clientId)}/${encodeURIComponent(kind)}`,
-      { apiKey: getApiKey() }
+      mediaAuthQuery()
     );
   }
 
@@ -1498,19 +1553,19 @@
     return requestJson("DELETE", buildApiUrl(`/api/v1/admin/messages/${encodeURIComponent(messageId)}`));
   }
 
-  // <img> tags cannot send headers, so attachment previews carry the apiKey on
-  // the query string like other media.
+  // <img> tags cannot send headers, so attachment previews carry a short-lived
+  // signed token (or the legacy apiKey against an older API).
   function buildInboxAttachmentUrl(scope, messageId, attachmentId) {
     return buildApiUrl(
       `/api/v1/profile/inbox/${encodeURIComponent(scope)}/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`,
-      { apiKey: getApiKey() }
+      mediaAuthQuery()
     );
   }
 
   function buildEventAttachmentUrl(eventId, attachmentId) {
     return buildApiUrl(
       `/api/v1/profile/events/${encodeURIComponent(eventId)}/attachments/${encodeURIComponent(attachmentId)}`,
-      { apiKey: getApiKey() }
+      mediaAuthQuery()
     );
   }
 
@@ -1631,6 +1686,8 @@
     sendAdminMessage,
     sendInboxReply,
     toApiAssetUrl,
+    mediaAuthQuery,
+    refreshMediaAuth,
     updateBoardReply,
     updateBoardTopic,
     watchBoardTopic,
