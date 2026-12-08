@@ -55,5 +55,34 @@
     return new SafeHtml(out);
   }
 
-  window.HtmlSafe = Object.freeze({ SafeHtml, escapeHtml, html, raw });
+  // Rich user HTML (posts, profile text, editor content) must go through
+  // sanitizeHtml before innerHTML. DOMPurify (node_modules/dompurify, loaded
+  // before this file) removes scripts, event handlers and javascript: URLs.
+  // If DOMPurify is missing the HTML is escaped instead (shown as text), so a
+  // broken install degrades to plain text, never to script execution.
+  const PURIFY_CONFIG = Object.freeze({
+    ADD_ATTR: ["target"],
+    FORBID_TAGS: ["style", "form"]
+  });
+  let purifyHooked = false;
+
+  function sanitizeHtml(value) {
+    const input = value === null || value === undefined ? "" : String(value);
+    if (!input) return "";
+    const purifier = window.DOMPurify;
+    if (!purifier || typeof purifier.sanitize !== "function" || purifier.isSupported === false) {
+      return escapeHtml(input);
+    }
+    if (!purifyHooked && typeof purifier.addHook === "function") {
+      purifyHooked = true;
+      purifier.addHook("afterSanitizeAttributes", (node) => {
+        if (node.tagName === "A" && node.getAttribute("target") === "_blank") {
+          node.setAttribute("rel", "noopener noreferrer");
+        }
+      });
+    }
+    return purifier.sanitize(input, PURIFY_CONFIG);
+  }
+
+  window.HtmlSafe = Object.freeze({ SafeHtml, escapeHtml, html, raw, sanitizeHtml });
 })();

@@ -2536,7 +2536,7 @@
     editor.contentEditable = "true";
     editor.setAttribute("data-placeholder", placeholder);
     if (value && /<[^>]+>/.test(value)) {
-      editor.innerHTML = value;
+      editor.innerHTML = sanitizeRichHtml(value);
     } else if (value) {
       editor.innerHTML = escapeHtml(value).replace(/\n/g, "<br>");
     } else {
@@ -4924,7 +4924,15 @@
   // A post is a theory: a claim plus a thread of prose and evidence. Evidence
   // collected with "Add to post" lands in the bucket and can be inserted
   // anywhere in the thread.
-  // Post HTML is sanitized server-side, so it is safe to render here.
+  // Post HTML is sanitized server-side and again here (DOMPurify) before it
+  // reaches innerHTML, so a server-side gap cannot run script in the app.
+  function sanitizeRichHtml(value) {
+    const safe = window.HtmlSafe;
+    return safe && typeof safe.sanitizeHtml === "function"
+      ? safe.sanitizeHtml(value)
+      : String(value || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  }
+
   function appendFormatted(parent, html, className, options = {}) {
     const raw = String(html || "");
     const marked = raw.startsWith(ENOCHIAN_MARKER);
@@ -4934,7 +4942,7 @@
     if (options.plain) {
       node.textContent = source;
     } else {
-      node.innerHTML = source;
+      node.innerHTML = sanitizeRichHtml(source);
     }
     parent.appendChild(node);
     return node;

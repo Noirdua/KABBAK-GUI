@@ -345,7 +345,12 @@
         editor.setAttribute("role", "textbox");
         editor.setAttribute("aria-multiline", "true");
         editor.setAttribute("data-placeholder", index === 0 ? "State the theory…" : "Add another thought…");
-        editor.innerHTML = block.html || "";
+        // Saved post HTML is user content: sanitize before it enters the live DOM.
+        const blockHtml = String(block.html || "");
+        const sanitize = window.HtmlSafe?.sanitizeHtml;
+        editor.innerHTML = typeof sanitize === "function"
+          ? (blockHtml.startsWith(ENOCHIAN_MARKER) ? ENOCHIAN_MARKER + sanitize(blockHtml.slice(ENOCHIAN_MARKER.length)) : sanitize(blockHtml))
+          : (window.HtmlSafe?.escapeHtml?.(blockHtml) ?? "");
         if (String(block.html || "").startsWith(ENOCHIAN_MARKER)) {
           editor.classList.add("kabbak-script-enochian");
         }
