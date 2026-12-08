@@ -23,7 +23,7 @@
   <link rel="stylesheet" href="node_modules/@fontsource/amiri/arabic-700.css">
   <link rel="stylesheet" href="node_modules/@fontsource/noto-naskh-arabic/arabic-400.css">
   <link rel="stylesheet" href="node_modules/@fontsource/noto-rashi-hebrew/400.css">
-  <link rel="stylesheet" href="app/styles.css?v=20261204-journal-save">
+  <link rel="stylesheet" href="app/styles.css?v=20261208-compact-detail">
   <link rel="stylesheet" href="app/ui-look.css?v=20260912-kind-active">
   <style>
     #app-loading-screen {
@@ -1459,9 +1459,9 @@
             <h2 id="tarot-detail-name">--</h2>
             <div id="tarot-detail-type" class="detail-type">--</div>
             <div class="detail-sequence-nav" aria-label="Browse tarot cards">
-              <button id="tarot-detail-prev" class="detail-sequence-btn" type="button" aria-label="Previous tarot card">Back</button>
+              <button id="tarot-detail-prev" class="detail-sequence-btn" type="button" aria-label="Previous tarot card"><span class="detail-seq-arrow" aria-hidden="true">‹</span><span class="detail-seq-label">Back</span></button>
               <div id="tarot-detail-position" class="detail-sequence-position" aria-live="polite">--</div>
-              <button id="tarot-detail-next" class="detail-sequence-btn" type="button" aria-label="Next tarot card">Next</button>
+              <button id="tarot-detail-next" class="detail-sequence-btn" type="button" aria-label="Next tarot card"><span class="detail-seq-arrow" aria-hidden="true">›</span><span class="detail-seq-label">Next</span></button>
             </div>
             <div id="tarot-library-actions"></div>
           </div>
@@ -1763,9 +1763,9 @@
           <h2 id="planet-detail-name">--</h2>
           <div id="planet-detail-type" class="detail-type">--</div>
           <div class="detail-sequence-nav" aria-label="Browse planets">
-            <button id="planet-detail-prev" class="detail-sequence-btn" type="button" aria-label="Previous planet">Back</button>
+            <button id="planet-detail-prev" class="detail-sequence-btn" type="button" aria-label="Previous planet"><span class="detail-seq-arrow" aria-hidden="true">‹</span><span class="detail-seq-label">Back</span></button>
             <div id="planet-detail-position" class="detail-sequence-position" aria-live="polite">--</div>
-            <button id="planet-detail-next" class="detail-sequence-btn" type="button" aria-label="Next planet">Next</button>
+            <button id="planet-detail-next" class="detail-sequence-btn" type="button" aria-label="Next planet"><span class="detail-seq-arrow" aria-hidden="true">›</span><span class="detail-seq-label">Next</span></button>
           </div>
           <div id="planet-detail-summary" class="detail-summary">--</div>
         </div>
@@ -2553,9 +2553,9 @@
           <h2 id="kab-browser-detail-name">Kabbalah Sefirot</h2>
           <div id="kab-browser-detail-sub" class="detail-type">Select a sephira or path to explore</div>
           <div class="detail-sequence-nav" aria-label="Browse Kabbalah sefirot">
-            <button id="kab-browser-detail-prev" class="detail-sequence-btn" type="button" aria-label="Previous Kabbalah sephirah">Back</button>
+            <button id="kab-browser-detail-prev" class="detail-sequence-btn" type="button" aria-label="Previous Kabbalah sephirah"><span class="detail-seq-arrow" aria-hidden="true">‹</span><span class="detail-seq-label">Back</span></button>
             <div id="kab-browser-detail-position" class="detail-sequence-position" aria-live="polite">--</div>
-            <button id="kab-browser-detail-next" class="detail-sequence-btn" type="button" aria-label="Next Kabbalah sephirah">Next</button>
+            <button id="kab-browser-detail-next" class="detail-sequence-btn" type="button" aria-label="Next Kabbalah sephirah"><span class="detail-seq-arrow" aria-hidden="true">›</span><span class="detail-seq-label">Next</span></button>
           </div>
         </div>
         <div id="kab-browser-detail-body" class="meta-grid"></div>
@@ -2577,9 +2577,9 @@
           <h2 id="kab-worlds-detail-name">Qabalistic Worlds</h2>
           <div id="kab-worlds-detail-sub" class="detail-type">Select a world layer to explore</div>
           <div class="detail-sequence-nav" aria-label="Browse Qabalistic Worlds">
-            <button id="kab-worlds-detail-prev" class="detail-sequence-btn" type="button" aria-label="Previous Qabalistic world">Back</button>
+            <button id="kab-worlds-detail-prev" class="detail-sequence-btn" type="button" aria-label="Previous Qabalistic world"><span class="detail-seq-arrow" aria-hidden="true">‹</span><span class="detail-seq-label">Back</span></button>
             <div id="kab-worlds-detail-position" class="detail-sequence-position" aria-live="polite">--</div>
-            <button id="kab-worlds-detail-next" class="detail-sequence-btn" type="button" aria-label="Next Qabalistic world">Next</button>
+            <button id="kab-worlds-detail-next" class="detail-sequence-btn" type="button" aria-label="Next Qabalistic world"><span class="detail-seq-arrow" aria-hidden="true">›</span><span class="detail-seq-label">Next</span></button>
           </div>
         </div>
         <div id="kab-worlds-detail-body" class="meta-grid"></div>
@@ -2601,9 +2601,9 @@
           <h2 id="kab-paths-detail-name">Kabbalah Paths</h2>
           <div id="kab-paths-detail-sub" class="detail-type">Select a path to explore</div>
           <div class="detail-sequence-nav" aria-label="Browse Kabbalah paths">
-            <button id="kab-paths-detail-prev" class="detail-sequence-btn" type="button" aria-label="Previous Kabbalah path">Back</button>
+            <button id="kab-paths-detail-prev" class="detail-sequence-btn" type="button" aria-label="Previous Kabbalah path"><span class="detail-seq-arrow" aria-hidden="true">‹</span><span class="detail-seq-label">Back</span></button>
             <div id="kab-paths-detail-position" class="detail-sequence-position" aria-live="polite">--</div>
-            <button id="kab-paths-detail-next" class="detail-sequence-btn" type="button" aria-label="Next Kabbalah path">Next</button>
+            <button id="kab-paths-detail-next" class="detail-sequence-btn" type="button" aria-label="Next Kabbalah path"><span class="detail-seq-arrow" aria-hidden="true">›</span><span class="detail-seq-label">Next</span></button>
           </div>
         </div>
         <div id="kab-paths-detail-body" class="meta-grid"></div>
@@ -2625,9 +2625,9 @@
           <h2 id="kab-rose-detail-name">Rosicrucian Cross</h2>
           <div id="kab-rose-detail-sub" class="detail-type">Select a Hebrew letter petal to explore the path</div>
           <div class="detail-sequence-nav" aria-label="Browse Rosicrucian Cross paths">
-            <button id="kab-rose-detail-prev" class="detail-sequence-btn" type="button" aria-label="Previous Rosicrucian Cross path">Back</button>
+            <button id="kab-rose-detail-prev" class="detail-sequence-btn" type="button" aria-label="Previous Rosicrucian Cross path"><span class="detail-seq-arrow" aria-hidden="true">‹</span><span class="detail-seq-label">Back</span></button>
             <div id="kab-rose-detail-position" class="detail-sequence-position" aria-live="polite">--</div>
-            <button id="kab-rose-detail-next" class="detail-sequence-btn" type="button" aria-label="Next Rosicrucian Cross path">Next</button>
+            <button id="kab-rose-detail-next" class="detail-sequence-btn" type="button" aria-label="Next Rosicrucian Cross path"><span class="detail-seq-arrow" aria-hidden="true">›</span><span class="detail-seq-label">Next</span></button>
           </div>
         </div>
         <div id="kab-rose-detail-body" class="meta-grid"></div>
@@ -2820,9 +2820,9 @@
           <h2 id="alpha-detail-name">--</h2>
           <div id="alpha-detail-sub" class="detail-type">Select a letter to explore</div>
           <div class="detail-sequence-nav" aria-label="Browse letters">
-            <button id="alpha-detail-prev" class="detail-sequence-btn" type="button" aria-label="Previous letter">Back</button>
+            <button id="alpha-detail-prev" class="detail-sequence-btn" type="button" aria-label="Previous letter"><span class="detail-seq-arrow" aria-hidden="true">‹</span><span class="detail-seq-label">Back</span></button>
             <div id="alpha-detail-position" class="detail-sequence-position" aria-live="polite">--</div>
-            <button id="alpha-detail-next" class="detail-sequence-btn" type="button" aria-label="Next letter">Next</button>
+            <button id="alpha-detail-next" class="detail-sequence-btn" type="button" aria-label="Next letter"><span class="detail-seq-arrow" aria-hidden="true">›</span><span class="detail-seq-label">Next</span></button>
           </div>
         </div>
         <div id="alpha-detail-body" class="meta-grid"></div>
@@ -3079,9 +3079,9 @@
           <h2 id="cube-detail-name">Cube of Space</h2>
           <div id="cube-detail-sub" class="detail-type">Select a wall or edge to explore</div>
           <div class="detail-sequence-nav" aria-label="Cube navigation">
-            <button id="cube-detail-prev" class="detail-sequence-btn" type="button" aria-label="Previous cube selection">Back</button>
+            <button id="cube-detail-prev" class="detail-sequence-btn" type="button" aria-label="Previous cube selection"><span class="detail-seq-arrow" aria-hidden="true">‹</span><span class="detail-seq-label">Back</span></button>
             <div id="cube-detail-position" class="detail-sequence-position" aria-live="polite">--</div>
-            <button id="cube-detail-next" class="detail-sequence-btn" type="button" aria-label="Next cube selection">Next</button>
+            <button id="cube-detail-next" class="detail-sequence-btn" type="button" aria-label="Next cube selection"><span class="detail-seq-arrow" aria-hidden="true">›</span><span class="detail-seq-label">Next</span></button>
           </div>
         </div>
         <div id="cube-detail-body" class="meta-grid"></div>
@@ -3106,9 +3106,9 @@
           <h2 id="zodiac-detail-name" class="zod-detail-name">--</h2>
           <div id="zodiac-detail-sub" class="detail-type">Select a sign to explore</div>
           <div class="detail-sequence-nav" aria-label="Zodiac sign navigation">
-            <button id="zodiac-detail-prev" class="detail-sequence-btn" type="button" aria-label="Previous zodiac sign">Back</button>
+            <button id="zodiac-detail-prev" class="detail-sequence-btn" type="button" aria-label="Previous zodiac sign"><span class="detail-seq-arrow" aria-hidden="true">‹</span><span class="detail-seq-label">Back</span></button>
             <div id="zodiac-detail-position" class="detail-sequence-position" aria-live="polite">--</div>
-            <button id="zodiac-detail-next" class="detail-sequence-btn" type="button" aria-label="Next zodiac sign">Next</button>
+            <button id="zodiac-detail-next" class="detail-sequence-btn" type="button" aria-label="Next zodiac sign"><span class="detail-seq-arrow" aria-hidden="true">›</span><span class="detail-seq-label">Next</span></button>
           </div>
         </div>
         <div id="zodiac-detail-body"></div>
@@ -3420,7 +3420,7 @@
   <script src="app/ui-now.js?v=20260916-sky-revamp"></script>
   <script src="app/ui-text-editor.js?v=20261027-enochian-persist-v2"></script>
   <script src="app/lazy-sections.js?v=20261204-journal-save"></script>
-  <script src="app/ui-sequence-nav.js?v=20260820-template"></script>
+  <script src="app/ui-sequence-nav.js?v=20261208-seq-arrows"></script>
   <script src="app/ui-search-text.js?v=20260811-link-search-01"></script>
   <script src="app/ui-settings.js?v=20261028-skin-variants-v2"></script>
   <script src="app/ui-dlc-shop.js?v=20261028-terminal-themes"></script>

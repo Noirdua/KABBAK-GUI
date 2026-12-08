@@ -61,6 +61,21 @@
     return selectedIndex;
   }
 
+  function createSequenceGlyph(glyph) {
+    const span = document.createElement("span");
+    span.className = "detail-seq-arrow";
+    span.setAttribute("aria-hidden", "true");
+    span.textContent = glyph;
+    return span;
+  }
+
+  function createSequenceLabel(text) {
+    const span = document.createElement("span");
+    span.className = "detail-seq-label";
+    span.textContent = text;
+    return span;
+  }
+
   function createAutomaticSequenceControls(sectionEl, headingEl) {
     if (!(headingEl instanceof HTMLElement)) {
       return null;
@@ -89,7 +104,7 @@
     prevButton.type = "button";
     prevButton.id = `${navPrefix}-detail-prev-auto`;
     prevButton.className = "detail-sequence-btn";
-    prevButton.textContent = "Back";
+    prevButton.append(createSequenceGlyph("‹"), createSequenceLabel("Back"));
     prevButton.setAttribute("aria-label", `Previous ${titleText}`);
 
     const positionEl = document.createElement("div");
@@ -102,7 +117,7 @@
     nextButton.type = "button";
     nextButton.id = `${navPrefix}-detail-next-auto`;
     nextButton.className = "detail-sequence-btn";
-    nextButton.textContent = "Next";
+    nextButton.append(createSequenceGlyph("›"), createSequenceLabel("Next"));
     nextButton.setAttribute("aria-label", `Next ${titleText}`);
 
     navEl.append(prevButton, positionEl, nextButton);

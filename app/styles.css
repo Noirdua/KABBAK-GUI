@@ -7765,6 +7765,9 @@
       line-height: 1.45;
       color: var(--tt-text-softer);
     }
+    .detail-seq-arrow {
+      display: none;
+    }
     .detail-sequence-nav {
       display: flex;
       align-items: center;
@@ -11548,22 +11551,25 @@
         font-size: calc(12px * var(--detail-text-scale));
       }
 
-      .detail-sequence-nav .detail-sequence-btn[id$="-prev"],
-      .detail-sequence-nav .detail-sequence-btn[id$="-next"] {
+      /* Arrows are real text in the markup (.detail-seq-arrow). If this
+         stylesheet is stale the words "Back"/"Next" show instead, never a
+         blank button. */
+      .detail-sequence-nav .detail-seq-arrow {
+        display: inline;
+        /* !important: an older layout-phone plugin stylesheet set font-size: 0
+           on these buttons, which made them blank. */
+        font-size: 20px !important;
+        line-height: 1;
+      }
+
+      .detail-sequence-nav .detail-seq-label {
+        display: none;
+      }
+
+      .detail-sequence-nav .detail-sequence-btn {
         min-width: 36px;
-        min-height: 34px;
-        padding: 0;
-        font-size: 0;
-      }
-
-      .detail-sequence-nav .detail-sequence-btn[id$="-prev"]::before {
-        content: "\2039";
-        font-size: 22px;
-      }
-
-      .detail-sequence-nav .detail-sequence-btn[id$="-next"]::before {
-        content: "\203A";
-        font-size: 22px;
+        padding-left: 0;
+        padding-right: 0;
       }
 
       .detail-sequence-nav .detail-sequence-position {
