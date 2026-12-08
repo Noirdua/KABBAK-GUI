@@ -20845,3 +20845,84 @@ input.kabbak-editor-input,
 #ui-skin-variant-hint[hidden] {
   display: none !important;
 }
+
+    /* --- Phone: single-row detail header, Actions moved to the top bar ------ */
+    @media (max-width: 720px) {
+      .detail-heading:not(.alpha-text-detail-heading) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        grid-template-rows: auto auto;
+        align-items: center;
+        column-gap: 8px;
+        row-gap: 0;
+      }
+
+      .detail-heading:not(.alpha-text-detail-heading) h2 {
+        grid-column: 1;
+        grid-row: 1;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .detail-heading:not(.alpha-text-detail-heading) .detail-type::before {
+        content: none;
+      }
+
+      .detail-heading:not(.alpha-text-detail-heading) .detail-type {
+        grid-column: 1;
+        grid-row: 2;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .detail-heading:not(.alpha-text-detail-heading) .detail-sequence-nav {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+        margin-left: 0;
+        flex-wrap: nowrap;
+      }
+
+      .detail-heading:not(.alpha-text-detail-heading) > #tarot-library-actions {
+        grid-column: 3;
+        grid-row: 1 / span 2;
+      }
+
+      .detail-heading:not(.alpha-text-detail-heading) > .detail-summary {
+        grid-column: 1 / -1;
+        grid-row: 3;
+      }
+    }
+
+    /* Phone skin: the detail panel's Actions control lives in the top bar. */
+    html[data-plugin-skin="layout-phone"] .layout-phone-pages .detail-heading > #tarot-library-actions {
+      display: none;
+    }
+
+    .kabbak-topbar-actions-slot {
+      display: flex;
+      align-items: center;
+    }
+
+    .kabbak-topbar-actions-slot[hidden] {
+      display: none;
+    }
+
+    .kabbak-topbar-actions-slot #tarot-library-actions,
+    .kabbak-topbar-actions-slot .kabbak-mark-actions {
+      margin: 0;
+      flex-wrap: nowrap;
+    }
+
+    html[data-plugin-skin="layout-phone"] .kabbak-topbar-actions-slot .kabbak-mark-btn {
+      min-height: 40px;
+      padding: 6px 12px;
+      border: 0;
+      border-radius: 14px;
+      background: var(--tt-surface);
+      font-size: 13px;
+      font-weight: 600;
+    }
