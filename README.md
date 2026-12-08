@@ -45,3 +45,16 @@ The static client does not use `.env`. API keys and bind address live in the **A
 Site title, overlay, CORS, and other server options are in **Admin → Server**. Theme, location, deck, and menu layout are in **Settings**.
 
 The connection gate is a browser-side health check of `<API URL>/api/v1/health`. A server-to-server client such as the bot can reach the API over an internal address while a browser cannot, so use the API's public origin (no `/api/v1` suffix) and make it HTTPS when the GUI is served over HTTPS. A private or loopback admin default (localhost, a Docker service name, or a LAN IP) is ignored when the browser reached the GUI through another host; the gate uses the API address that actually answered. If the locked default cannot be reached, the Server editor unlocks and shows the failure reason (mixed content, HTTP status, or unreachable host). Authenticated calls also need the GUI origin in **Allowed origins** (`KABBAK_ALLOWED_ORIGINS`); `/health`, `/branding`, and `/auth` are public and allow any origin.
+
+## Content Security Policy
+
+`index.html` ships a `<meta http-equiv="Content-Security-Policy">` tag. Scripts may only come from this origin or from `blob:` URLs (plugin entry scripts are loaded as blobs). There is no `'unsafe-inline'` or `'unsafe-eval'` for scripts; the three former inline boot scripts now live in `app/boot-early.js`, `app/boot-splash-label.js` and `app/boot-server-probe.js`. `object-src` is `'none'` and `base-uri` / `form-action` are `'self'`. Images, fonts, media, API calls (`connect-src`) and frames allow `http:` / `https:` because the API URL is chosen at runtime.
+
+**Style gap:** `style-src` still includes `'unsafe-inline'`. The app and plugins use inline `style=""` attributes and `<style>` blocks throughout, so tightening this would break layouts. Closing the gap means moving those styles into stylesheets (or hashing/noncing them) in a later change.
+
+**`frame-ancestors`:** a `<meta>` CSP cannot set `frame-ancestors`. If you serve the GUI behind nginx, Caddy or similar and do not want the app framed, add a response header such as `Content-Security-Policy: frame-ancestors 'self'` (or `X-Frame-Options: SAMEORIGIN`).
+
+**Stellarium wrapper:** `app/stellarium-now-wrapper.html` is a separate page with its own inline script. The main document's CSP does not apply to it. Treat tightening that page as a follow-up.
+
+After deploying, run `npm ci` in this repo so DOMPurify is installed, then hard-refresh the browser (or clear the site's service-worker cache) so the new `index.html`, boot scripts and policy take effect. Check the console for CSP errors.
+
