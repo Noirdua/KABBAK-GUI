@@ -467,6 +467,23 @@
       .topbar {
         padding: 9px 10px;
       }
+      /* Plugin widgets (e.g. the music button) share the title row instead of
+         claiming a row of their own that pushes the page down. */
+      .plugin-topbar-host {
+        flex: 0 0 auto;
+      }
+      .topbar {
+        gap: 6px;
+      }
+      .topbar-history {
+        min-width: 0;
+        flex: 0 1 auto;
+      }
+      /* Make room for a plugin button on the title row: the breadcrumb chips
+         are redundant with the Back button on a phone. */
+      .topbar:has(.plugin-topbar-host:not(:empty)) .topbar-history-trail {
+        display: none;
+      }
       .topbar-home-button {
         font-size: 16px;
       }
@@ -7691,35 +7708,51 @@
     .detail-heading {
       position: relative;
       z-index: 1;
-      /* Shared dataset detail template: title/type on the left and the
-         Back/Next sequence nav on the right of the same row so the heading
-         does not waste vertical space. */
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      column-gap: 16px;
-      row-gap: 2px;
+      /* Shared dataset detail template: one compact header row, e.g.
+         "The Fool - Major Arcana", with the Back/Next nav and any actions on
+         the right of the same row. It only wraps when it genuinely cannot
+         fit; the summary text always takes its own row below. */
+      display: flex;
+      flex-wrap: wrap;
       align-items: center;
+      column-gap: 10px;
+      row-gap: 6px;
     }
     .detail-heading h2 {
-      grid-column: 1;
-      grid-row: 1;
+      order: 1;
+      flex: 0 1 auto;
+      min-width: 0;
       margin: 0;
       font-size: 24px;
       line-height: 1.2;
     }
     .detail-heading .detail-type {
-      grid-column: 1;
-      grid-row: 2;
+      order: 2;
+      flex: 1 1 8ch;
+      min-width: 0;
       margin-top: 0;
+    }
+    .detail-heading:not(.alpha-text-detail-heading) .detail-type::before {
+      content: "\2013\00a0";
     }
     .detail-heading .detail-sequence-nav {
-      grid-column: 2;
-      grid-row: 1 / span 2;
+      order: 3;
+      flex: 0 0 auto;
       margin-top: 0;
-      justify-self: end;
+      margin-left: auto;
+    }
+    .detail-heading #tarot-library-actions {
+      order: 4;
+      flex: 0 0 auto;
     }
     .detail-heading .detail-summary {
-      grid-column: 1 / -1;
+      order: 5;
+      flex: 1 1 100%;
+      margin-top: 4px;
+    }
+    /* Summary text that sits below the deck gallery rather than in the header. */
+    .detail-panel > .detail-summary {
+      margin-top: 0;
     }
     .detail-type {
       margin-top: 4px;
@@ -11500,24 +11533,46 @@
         padding-right: 0;
       }
 
-      .detail-heading {
-        display: grid;
-        gap: 10px;
-        grid-template-columns: minmax(0, 1fr);
+      /* Keep the detail header on one row on phones: smaller title, the
+         Back/Next buttons shrink to arrows, and the position label hides. */
+      .detail-heading:not(.alpha-text-detail-heading) {
+        column-gap: 8px;
+        row-gap: 4px;
+      }
+
+      .detail-heading:not(.alpha-text-detail-heading) h2 {
+        font-size: 19px;
+      }
+
+      .detail-heading:not(.alpha-text-detail-heading) .detail-type {
+        font-size: calc(12px * var(--detail-text-scale));
+      }
+
+      .detail-sequence-nav .detail-sequence-btn[id$="-prev"],
+      .detail-sequence-nav .detail-sequence-btn[id$="-next"] {
+        min-width: 36px;
+        min-height: 34px;
+        padding: 0;
+        font-size: 0;
+      }
+
+      .detail-sequence-nav .detail-sequence-btn[id$="-prev"]::before {
+        content: "\2039";
+        font-size: 22px;
+      }
+
+      .detail-sequence-nav .detail-sequence-btn[id$="-next"]::before {
+        content: "\203A";
+        font-size: 22px;
+      }
+
+      .detail-sequence-nav .detail-sequence-position {
+        display: none;
       }
 
       .detail-heading .detail-sequence-nav {
-        grid-column: 1;
-        grid-row: auto;
-        justify-self: start;
-      }
-
-      .detail-sequence-nav {
-        width: 100%;
-      }
-
-      .detail-sequence-position {
-        min-width: 0;
+        width: auto;
+        gap: 6px;
       }
 
       .alpha-text-controls--heading {
