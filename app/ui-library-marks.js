@@ -265,7 +265,10 @@
     });
     bar.appendChild(actionsBtn);
     host.appendChild(bar);
-    host.closest(".detail-panel")?.querySelectorAll(".detail-export-btn").forEach((button) => {
+    // The host may have been moved to the phone top bar; fall back to its home panel.
+    const detailPanel = host.closest(".detail-panel")
+      || (host.id === ACTIONS_HOST_ID ? actionsHome?.parent?.closest(".detail-panel") : null);
+    detailPanel?.querySelectorAll(".detail-export-btn").forEach((button) => {
       button.remove();
     });
   }
@@ -437,6 +440,76 @@
     void loadEvidenceKeys();
   });
   void loadEvidenceKeys();
+
+
+  // Phone skin: the detail panel's Actions control is shown in the top bar
+  // (next to the theme/settings icon) instead of adding a row under the title.
+  // The real #tarot-library-actions element is moved there, so it keeps its
+  // behaviour; it goes back into the detail heading when the phone skin is off.
+  const ACTIONS_HOST_ID = "tarot-library-actions";
+  let actionsHome = null;
+  let syncQueued = false;
+
+  function isPhoneSkinActive() {
+    const root = document.documentElement;
+    return root.getAttribute("data-plugin-skin") === "layout-phone"
+      || root.getAttribute("data-kabbak-native") === "1";
+  }
+
+  function isShown(node) {
+    return node instanceof HTMLElement && node.getClientRects().length > 0;
+  }
+
+  function syncTopBarActions() {
+    syncQueued = false;
+    const host = document.getElementById(ACTIONS_HOST_ID);
+    if (!host) return;
+    if (!actionsHome) {
+      actionsHome = { parent: host.parentElement, next: host.nextSibling };
+    }
+    const topActions = document.querySelector(".layout-phone-top .layout-phone-top-actions");
+    if (isPhoneSkinActive() && topActions) {
+      let slot = topActions.querySelector(".kabbak-topbar-actions-slot");
+      if (!slot) {
+        slot = document.createElement("div");
+        slot.className = "kabbak-topbar-actions-slot";
+        const settings = topActions.querySelector(".layout-phone-settings");
+        topActions.insertBefore(slot, settings || null);
+      }
+      if (host.parentElement !== slot) slot.appendChild(host);
+      const detailPanel = actionsHome.parent?.closest(".detail-panel");
+      const hasButton = Boolean(host.querySelector(".kabbak-mark-btn"));
+      const hide = !(hasButton && isShown(detailPanel));
+      if (slot.hidden !== hide) slot.hidden = hide;
+    } else if (actionsHome.parent && host.parentElement !== actionsHome.parent) {
+      const next = actionsHome.next && actionsHome.next.parentNode === actionsHome.parent ? actionsHome.next : null;
+      actionsHome.parent.insertBefore(host, next);
+    }
+  }
+
+  function queueTopBarActionsSync() {
+    if (syncQueued) return;
+    syncQueued = true;
+    window.requestAnimationFrame(syncTopBarActions);
+  }
+
+  function startTopBarActionsSync() {
+    const observer = new MutationObserver(queueTopBarActionsSync);
+    observer.observe(document.documentElement, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["class", "hidden", "data-plugin-skin", "style"]
+    });
+    window.addEventListener("resize", queueTopBarActionsSync);
+    queueTopBarActionsSync();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", startTopBarActionsSync, { once: true });
+  } else {
+    startTopBarActionsSync();
+  }
 
   window.KabbakLibraryMarks = {
     load: loadLibrary,
