@@ -527,6 +527,19 @@
       connectEl?.click();
     }
 
+    // Send the person to the sign-in step with their username filled in.
+    function goToSignIn(username, message) {
+      const name = String(username || "").trim();
+      if (name) {
+        state.username = name;
+        if (loginUsernameEl) loginUsernameEl.value = name;
+      }
+      if (verifyCodeEl) verifyCodeEl.value = "";
+      showStep("login");
+      if (loginPasswordEl && !loginPasswordEl.value) loginPasswordEl.focus();
+      setStatus(message, "success");
+    }
+
     async function submitSignup() {
       const username = String(signupUsernameEl?.value || "").trim();
       const email = String(signupEmailEl?.value || "").trim();
@@ -560,10 +573,10 @@
           captchaAnswer: answer
         });
 
+        // The API consumes the captcha token on every attempt, so it is spent now.
+        state.challengeReady = false;
         if (!result.ok) {
-          if (result.error === "captcha_failed") {
-            await refreshChallenge();
-          }
+          await refreshChallenge();
           setStatus(result.message, "error");
           return;
         }
@@ -600,10 +613,20 @@
       try {
         const result = await apiPost("/auth/verify", { username: state.username, code });
         if (!result.ok) {
+          if (result.error === "already_verified") {
+            // The email was already verified (for example from the emailed link).
+            // The API never returns a key here, so continue at sign-in.
+            goToSignIn(state.username, "That account is already verified. Sign in with your password.");
+            return;
+          }
           setStatus(result.message, "error");
           return;
         }
-        finishConnect(result.data?.apiKey, result.data?.expiresAt);
+        if (!result.data?.apiKey) {
+          goToSignIn(state.username, "Email verified. Sign in with your password to start your trial.");
+          return;
+        }
+        finishConnect(result.data.apiKey, result.data.expiresAt);
       } catch (error) {
         setStatus(`Verification failed: ${error?.message || error}`, "error");
       } finally {
@@ -689,10 +712,10 @@
           captchaToken: state.captchaToken,
           captchaAnswer: answer
         });
+        // The API consumes the captcha token on every attempt, so it is spent now.
+        state.challengeReady = false;
         if (!result.ok) {
-          if (result.error === "captcha_failed") {
-            await refreshChallenge();
-          }
+          await refreshChallenge();
           setStatus(result.message, "error");
           return;
         }
