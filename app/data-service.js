@@ -358,6 +358,7 @@
   }
 
   function currentMediaParams() {
+    if (mediaAuth.mode === "cookie" || mediaAuth.mode === "open") return {};
     if (mediaAuth.mode === "signed" && mediaAuth.token && mediaAuth.expiresAtMs > Date.now()) {
       return { ms: mediaAuth.token };
     }
@@ -476,9 +477,27 @@
   // Ask for the token right away so it is usually ready before the first images.
   refreshMediaAuth().catch(() => {});
 
+  async function mediaCookieWorks() {
+    const url = buildApiUrl("/api/v1/media/session");
+    if (!url) return false;
+    try {
+      const response = await fetch(url, { method: "GET", credentials: "include", cache: "no-store" });
+      return response.status === 204;
+    } catch (_error) {
+      return false;
+    }
+  }
+
+  function clearMediaCookie() {
+    const url = buildApiUrl("/api/v1/media/session/end");
+    if (!url) return Promise.resolve();
+    return fetch(url, { method: "POST", credentials: "include", cache: "no-store" }).catch(() => {});
+  }
+
   function rewriteLiveMediaUrls() {
     const params = currentMediaParams();
-    if (!Object.keys(params).length) return;
+    const stripAuth = mediaAuth.mode === "cookie" || mediaAuth.mode === "open";
+    if (!Object.keys(params).length && !stripAuth) return;
     const { apiBaseUrl } = resolveConnectionSettings();
     if (!apiBaseUrl) return;
     let apiOrigin = "";
@@ -523,8 +542,8 @@
     if (mediaAuth.key !== apiKey) resetMediaAuth(apiKey);
     if (mediaAuth.inflight) return mediaAuth.inflight;
     const forKey = apiKey;
-    mediaAuth.inflight = requestJson("POST", url, { purpose: "media" })
-      .then((payload) => {
+    mediaAuth.inflight = requestJson("POST", url, { purpose: "media" }, { credentials: "include" })
+      .then(async (payload) => {
         if (mediaAuth.key !== forKey) return mediaAuth.mode;
         mediaAuth.retryMs = 5000;
         const token = String(payload?.token || "").trim();
@@ -536,10 +555,11 @@
           return mediaAuth.mode;
         }
         const ttlMs = Math.max(30000, Number(payload?.ttlSeconds || 300) * 1000);
-        mediaAuth.mode = "signed";
         mediaAuth.token = token;
         mediaAuth.expiresAtMs = Date.parse(payload?.expiresAt) || Date.now() + ttlMs;
-        const delay = Math.max(15000, Math.min(ttlMs * 0.6, mediaAuth.expiresAtMs - Date.now() - 30000));
+        const cookieWorks = payload?.cookie === true && await mediaCookieWorks();
+        mediaAuth.mode = cookieWorks ? "cookie" : "signed";
+        const delay = Math.max(15000, mediaAuth.expiresAtMs - Date.now() - 60000);
         scheduleMediaAuth(delay, () => { refreshMediaAuth().catch(() => {}); });
         openMediaAuthGate();
         rewriteLiveMediaUrls();
@@ -569,13 +589,13 @@
     const apiKey = getApiKey();
     if (!apiKey) return {};
     if (mediaAuth.key !== apiKey) resetMediaAuth(apiKey);
+    if (mediaAuth.mode === "cookie" || mediaAuth.mode === "open") return {};
     if (mediaAuth.mode === "signed") {
-      if (!mediaAuth.token || mediaAuth.expiresAtMs <= Date.now() + 5000) {
+      if (!mediaAuth.token || mediaAuth.expiresAtMs <= Date.now() + 60000) {
         refreshMediaAuth().catch(() => {});
       }
       return mediaAuth.token && mediaAuth.expiresAtMs > Date.now() ? { ms: mediaAuth.token } : {};
     }
-    if (mediaAuth.mode === "open") return {};
     if (mediaAuth.mode === "legacy") return { apiKey };
     refreshMediaAuth().catch(() => {});
     return {};
@@ -1376,7 +1396,7 @@
     }
   }
 
-  async function requestJson(method, path, body = null, { timeoutMs = 30000 } = {}) {
+  async function requestJson(method, path, body = null, { timeoutMs = 30000, credentials } = {}) {
     if (!path) {
       throw new Error("API connection is not configured.");
     }
@@ -1388,6 +1408,7 @@
       const response = await fetch(path, {
         method: String(method || "GET").toUpperCase(),
         cache: "no-store",
+        ...(credentials ? { credentials } : {}),
         headers: {
           ...(buildRequestHeaders() || {}),
           ...(body ? { "content-type": "application/json" } : {})
@@ -1886,8 +1907,10 @@
   };
 
   document.addEventListener("connection:updated", () => {
-    resetMediaAuth(getApiKey());
-    refreshMediaAuth().catch(() => {});
+    const apiKey = getApiKey();
+    resetMediaAuth(apiKey);
+    if (apiKey) refreshMediaAuth().catch(() => {});
+    else clearMediaCookie();
     resetCaches();
   });
 })();
