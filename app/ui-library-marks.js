@@ -127,6 +127,7 @@
   }
 
   function typeLabel(type) {
+    if (type === "iching") return "I Ching";
     if (type === "text") return "Text";
     if (type === "tarot") return "Tarot";
     if (type === "hieroglyph") return "Hieroglyph";
@@ -148,6 +149,20 @@
           verseId: meta.verseId || item.key
         });
       }
+      return;
+    }
+    if (type === "iching") {
+      window.TarotSectionStateUi?.setActiveSection?.("iching");
+      const number = meta.number || item.key;
+      window.IChingSectionUi?.selectByHexagramNumber?.(number);
+      return;
+    }
+    if (meta.sectionId) {
+      const section = document.getElementById(String(meta.sectionId));
+      const sectionName = String(meta.sectionId).replace(/-section$/, "");
+      window.TarotSectionStateUi?.setActiveSection?.(sectionName);
+      const option = section?.querySelector(`[role="option"][data-library-key="${CSS.escape(String(item.key || ""))}"]`);
+      option?.click();
       return;
     }
     if (type === "tarot") {
@@ -205,7 +220,8 @@
       return { kind: "lightbox" };
     }
     const panel = host.closest(".detail-panel")
-      || (host.id === "tarot-library-actions" ? actionsHome?.parent?.closest(".detail-panel") : null);
+      || homes.get(host)?.parent?.closest(".detail-panel")
+      || null;
     if (panel) {
       return {
         kind: "element",
@@ -268,7 +284,8 @@
     host.appendChild(bar);
     // The host may have been moved to the phone top bar; fall back to its home panel.
     const detailPanel = host.closest(".detail-panel")
-      || (host.id === ACTIONS_HOST_ID ? actionsHome?.parent?.closest(".detail-panel") : null);
+      || homes.get(host)?.parent?.closest(".detail-panel")
+      || null;
     detailPanel?.querySelectorAll(".detail-export-btn").forEach((button) => {
       button.remove();
     });
@@ -447,9 +464,57 @@
   // (next to the theme/settings icon) instead of adding a row under the title.
   // The real #tarot-library-actions element is moved there, so it keeps its
   // behaviour; it goes back into the detail heading when the phone skin is off.
-  const ACTIONS_HOST_ID = "tarot-library-actions";
-  let actionsHome = null;
+  const ACTIONS_HOST_SELECTOR = ".detail-library-actions, #tarot-library-actions";
+  const homes = new WeakMap();
+  let parked = null;
   let syncQueued = false;
+
+  function ensureActionsHost(heading) {
+    if (!(heading instanceof HTMLElement) || heading.classList.contains("alpha-text-detail-heading")) return null;
+    let host = heading.querySelector(ACTIONS_HOST_SELECTOR);
+    if (host) return host;
+    host = document.createElement("div");
+    host.className = "detail-library-actions";
+    const summary = heading.querySelector(".detail-summary");
+    if (summary) heading.insertBefore(host, summary);
+    else heading.appendChild(host);
+    return host;
+  }
+
+  function optionKey(option) {
+    if (!(option instanceof HTMLElement)) return "";
+    const dataKey = option.dataset.libraryKey
+      || option.dataset.cardId
+      || option.dataset.hexagramNumber
+      || option.dataset.planetId
+      || option.dataset.id
+      || option.dataset.numberValue
+      || "";
+    return String(dataKey || option.getAttribute("aria-label") || "").trim();
+  }
+
+  function syncSectionActions(section) {
+    if (!(section instanceof HTMLElement) || section.id === "tarot-section") return;
+    const heading = section.querySelector(".detail-panel .detail-heading");
+    const list = section.querySelector(".list-panel [role='listbox']");
+    if (!heading || !list) return;
+    const selected = list.querySelector("[role='option'][aria-selected='true'], [role='option'].is-selected");
+    if (!(selected instanceof HTMLElement)) return;
+    const host = ensureActionsHost(heading);
+    if (!host || host.dataset.libraryActions === "owned") return;
+    const key = optionKey(selected);
+    if (!key) return;
+    selected.dataset.libraryKey = key;
+    const title = selected.querySelector(".list-name")?.textContent?.trim() || selected.textContent.trim();
+    const sectionId = section.id;
+    attachControls(host, {
+      type: sectionId.replace(/-section$/, "") || "item",
+      key,
+      title,
+      body: section.querySelector(".detail-summary")?.textContent?.trim() || "",
+      meta: { sectionId, key }
+    });
+  }
 
   function isPhoneSkinActive() {
     const root = document.documentElement;
@@ -461,37 +526,67 @@
     return node instanceof HTMLElement && node.getClientRects().length > 0;
   }
 
+  function rememberHome(host) {
+    if (!homes.has(host)) {
+      homes.set(host, { parent: host.parentElement, next: host.nextSibling });
+    }
+    return homes.get(host);
+  }
+
+  function restoreHost(host) {
+    const home = host ? homes.get(host) : null;
+    if (!host || !home?.parent || host.parentElement === home.parent) return;
+    const next = home.next && home.next.parentNode === home.parent ? home.next : null;
+    home.parent.insertBefore(host, next);
+  }
+
+  function visibleActionsHost() {
+    if (parked) {
+      const section = homes.get(parked)?.parent?.closest("section");
+      const panel = section?.querySelector(".detail-panel");
+      if (section && !section.hidden && isShown(panel) && parked.querySelector(".kabbak-mark-btn")) return parked;
+    }
+    const sections = document.querySelectorAll("section");
+    for (const section of sections) {
+      if (!(section instanceof HTMLElement) || section.hidden) continue;
+      const panel = section.querySelector(".detail-panel");
+      const host = section.querySelector(ACTIONS_HOST_SELECTOR);
+      if (host && host.querySelector(".kabbak-mark-btn") && isShown(panel)) return host;
+    }
+    return null;
+  }
+
   function syncTopBarActions() {
     syncQueued = false;
-    const host = document.getElementById(ACTIONS_HOST_ID);
-    if (!host) return;
-    if (!actionsHome) {
-      actionsHome = { parent: host.parentElement, next: host.nextSibling };
-    }
     const topActions = document.querySelector(".layout-phone-top .layout-phone-top-actions");
-    if (isPhoneSkinActive() && topActions) {
-      let slot = topActions.querySelector(".kabbak-topbar-actions-slot");
-      if (!slot) {
-        slot = document.createElement("div");
-        slot.className = "kabbak-topbar-actions-slot";
-        const settings = topActions.querySelector(".layout-phone-settings");
-        topActions.insertBefore(slot, settings || null);
-      }
-      if (host.parentElement !== slot) slot.appendChild(host);
-      const detailPanel = actionsHome.parent?.closest(".detail-panel");
-      const hasButton = Boolean(host.querySelector(".kabbak-mark-btn"));
-      const hide = !(hasButton && isShown(detailPanel));
-      if (slot.hidden !== hide) slot.hidden = hide;
-    } else if (actionsHome.parent && host.parentElement !== actionsHome.parent) {
-      restoreTopBarActions();
+    if (!(isPhoneSkinActive() && topActions)) {
+      if (parked) restoreHost(parked);
+      parked = null;
+      return;
     }
+    let slot = topActions.querySelector(".kabbak-topbar-actions-slot");
+    if (!slot) {
+      slot = document.createElement("div");
+      slot.className = "kabbak-topbar-actions-slot";
+      const settings = topActions.querySelector(".layout-phone-settings");
+      topActions.insertBefore(slot, settings || null);
+    }
+    const host = visibleActionsHost();
+    if (parked && parked !== host) restoreHost(parked);
+    if (!host) {
+      parked = null;
+      slot.hidden = true;
+      return;
+    }
+    rememberHome(host);
+    if (host.parentElement !== slot) slot.appendChild(host);
+    parked = host;
+    slot.hidden = false;
   }
 
   function restoreTopBarActions() {
-    const host = document.getElementById(ACTIONS_HOST_ID);
-    if (!host || !actionsHome?.parent || host.parentElement === actionsHome.parent) return;
-    const next = actionsHome.next && actionsHome.next.parentNode === actionsHome.parent ? actionsHome.next : null;
-    actionsHome.parent.insertBefore(host, next);
+    if (parked) restoreHost(parked);
+    parked = null;
   }
 
   function queueTopBarActionsSync() {
@@ -499,6 +594,18 @@
     syncQueued = true;
     window.requestAnimationFrame(syncTopBarActions);
   }
+
+  document.addEventListener("click", (event) => {
+    const option = event.target instanceof Element ? event.target.closest("[role='option']") : null;
+    const section = option?.closest("section");
+    if (section) window.setTimeout(() => syncSectionActions(section), 0);
+  });
+  document.addEventListener("section:changed", () => {
+    document.querySelectorAll("section").forEach((section) => {
+      if (!section.hidden) syncSectionActions(section);
+    });
+    queueTopBarActionsSync();
+  });
 
   document.addEventListener("kabbak:skin-shell-removing", restoreTopBarActions);
 

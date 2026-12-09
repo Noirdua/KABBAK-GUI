@@ -566,6 +566,13 @@
 
     renderPlanetInfluence(entry, elements);
     renderDeckCard(entry, elements);
+    window.KabbakLibraryMarks?.attachControls?.(document.getElementById("iching-library-actions"), {
+      type: "iching",
+      key: String(entry.number ?? ""),
+      title: `${Number.isFinite(entry.number) ? entry.number : ""} · ${entry.name || "Hexagram"}`.replace(/^\s·\s/, ""),
+      body: String(entry.judgement || entry.image || "").trim(),
+      meta: { sectionId: "iching-section", number: entry.number }
+    });
 
     renderKeywords(entry, elements);
     renderTrigrams(entry, elements);
@@ -666,16 +673,19 @@
       if (!request) return;
       const item = document.createElement("button");
       item.type = "button";
-      item.className = "iching-deck-card-item";
+      item.className = "tarot-deck-variant";
       item.title = `Open ${deck.label || deck.id} in the Card Reader`;
       const img = document.createElement("img");
-      img.className = "iching-deck-card-image";
+      img.className = "tarot-deck-variant-image";
       img.src = request.src;
       img.alt = entry?.name || request.label;
       img.loading = "lazy";
       const label = document.createElement("span");
-      label.className = "iching-deck-card-label";
-      label.textContent = deck.label || deck.id;
+      label.className = "tarot-deck-variant-label";
+      const deckName = document.createElement("span");
+      deckName.className = "tarot-deck-variant-deck";
+      deckName.textContent = deck.label || deck.id;
+      label.appendChild(deckName);
       item.append(img, label);
       item.addEventListener("click", () => {
         openHexagramInReader(number, deck.id, deckList, img.getBoundingClientRect());

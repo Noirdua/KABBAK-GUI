@@ -7741,7 +7741,8 @@
       margin-top: 0;
       margin-left: auto;
     }
-    .detail-heading #tarot-library-actions {
+    .detail-heading #tarot-library-actions,
+    .detail-heading .detail-library-actions {
       order: 4;
       flex: 0 0 auto;
     }
@@ -20886,7 +20887,8 @@ input.kabbak-editor-input,
         flex-wrap: nowrap;
       }
 
-      .detail-heading:not(.alpha-text-detail-heading) > #tarot-library-actions {
+      .detail-heading:not(.alpha-text-detail-heading) > #tarot-library-actions,
+      .detail-heading:not(.alpha-text-detail-heading) > .detail-library-actions {
         grid-column: 3;
         grid-row: 1 / span 2;
       }
@@ -20898,7 +20900,8 @@ input.kabbak-editor-input,
     }
 
     /* Phone skin: the detail panel's Actions control lives in the top bar. */
-    html[data-plugin-skin="layout-phone"] .layout-phone-pages .detail-heading > #tarot-library-actions {
+    html[data-plugin-skin="layout-phone"] .layout-phone-pages .detail-heading > #tarot-library-actions,
+    html[data-plugin-skin="layout-phone"] .layout-phone-pages .detail-heading > .detail-library-actions {
       display: none;
     }
 
@@ -20912,6 +20915,7 @@ input.kabbak-editor-input,
     }
 
     .kabbak-topbar-actions-slot #tarot-library-actions,
+    .kabbak-topbar-actions-slot .detail-library-actions,
     .kabbak-topbar-actions-slot .kabbak-mark-actions {
       margin: 0;
       flex-wrap: nowrap;

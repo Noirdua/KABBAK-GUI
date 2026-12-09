@@ -23,7 +23,7 @@
   <link rel="stylesheet" href="node_modules/@fontsource/amiri/arabic-700.css">
   <link rel="stylesheet" href="node_modules/@fontsource/noto-naskh-arabic/arabic-400.css">
   <link rel="stylesheet" href="node_modules/@fontsource/noto-rashi-hebrew/400.css">
-  <link rel="stylesheet" href="app/styles.css?v=20261208-topbar-actions">
+  <link rel="stylesheet" href="app/styles.css?v=20261209-compact-detail">
   <link rel="stylesheet" href="app/ui-look.css?v=20260912-kind-active">
   <style>
     #app-loading-screen {
@@ -1463,7 +1463,7 @@
               <div id="tarot-detail-position" class="detail-sequence-position" aria-live="polite">--</div>
               <button id="tarot-detail-next" class="detail-sequence-btn" type="button" aria-label="Next tarot card"><span class="detail-seq-arrow" aria-hidden="true">›</span><span class="detail-seq-label">Next</span></button>
             </div>
-            <div id="tarot-library-actions"></div>
+            <div id="tarot-library-actions" class="detail-library-actions" data-library-actions="owned"></div>
           </div>
         </div>
         <div id="tarot-meta-deck-gallery-card" class="meta-card tarot-deck-gallery-card" hidden>
@@ -1940,8 +1940,13 @@
         <div class="detail-heading">
           <h2 id="iching-detail-name">--</h2>
           <div id="iching-detail-type" class="detail-type">--</div>
-          <div id="iching-detail-summary" class="detail-summary">--</div>
+          <div id="iching-library-actions" class="detail-library-actions" data-library-actions="owned"></div>
         </div>
+        <div id="iching-meta-deck-card" class="meta-card tarot-deck-gallery-card" hidden>
+          <strong>Deck Variants</strong>
+          <div id="iching-detail-deck-image" class="tarot-deck-gallery"></div>
+        </div>
+        <div id="iching-detail-summary" class="detail-summary">--</div>
         <div class="meta-grid">
           <div class="meta-card">
             <strong>Oracle Text</strong>
@@ -1960,10 +1965,6 @@
           <div class="meta-card">
             <strong>Planetary Influence</strong>
             <p id="iching-detail-planet" class="body-text">--</p>
-          </div>
-          <div class="meta-card" id="iching-meta-deck-card" hidden>
-            <strong>Deck Card</strong>
-            <div id="iching-detail-deck-image" class="iching-deck-card"></div>
           </div>
           <div class="meta-card">
             <strong>Tarot Correspondences</strong>
@@ -3411,7 +3412,7 @@
   <script src="app/ui-overlay.js?v=20260921-page-settings"></script>
   <script src="app/ui-page-settings.js?v=20260921-appbar-settings"></script>
   <script src="app/ui-tandem.js?v=20260915-tandem"></script>
-  <script src="app/ui-library-marks.js?v=20261208-actions-restore"></script>
+  <script src="app/ui-library-marks.js?v=20261209-compact-detail"></script>
   <script src="app/plugins-host.js?v=20261208-skin-restore"></script>
   <script src="app/cache-manager.js?v=20261208-cache-v8"></script>
   <script src="app/calendar-events.js?v=20260807-perf-02"></script>
@@ -3419,7 +3420,7 @@
   <script src="app/ui-now-helpers.js?v=20260807-deck-active-fix"></script>
   <script src="app/ui-now.js?v=20260916-sky-revamp"></script>
   <script src="app/ui-text-editor.js?v=20261027-enochian-persist-v2"></script>
-  <script src="app/lazy-sections.js?v=20261208-sanitize"></script>
+  <script src="app/lazy-sections.js?v=20261209-deck-first"></script>
   <script src="app/ui-sequence-nav.js?v=20261208-seq-arrows"></script>
   <script src="app/ui-search-text.js?v=20260811-link-search-01"></script>
   <script src="app/ui-settings.js?v=20261208-lean-warm"></script>
