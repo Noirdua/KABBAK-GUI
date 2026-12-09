@@ -514,9 +514,11 @@
         imageEl.className = "tarot-deck-variant-image";
         imageEl.src = String(variant?.src || "").trim();
         imageEl.alt = `${String(variant?.label || "Deck").trim()} — ${cardDisplayName || card?.name || "Tarot card"}`;
-        // The open card's variants are the point of this panel: load them now.
         imageEl.loading = "eager";
-        imageEl.decoding = "async";
+        imageEl.decoding = "sync";
+        const frameEl = document.createElement("span");
+        frameEl.className = "tarot-deck-variant-frame";
+        frameEl.appendChild(imageEl);
 
         const labelEl = document.createElement("span");
         labelEl.className = "tarot-deck-variant-label";
@@ -534,7 +536,7 @@
           labelEl.appendChild(variantNameEl);
         }
 
-        button.append(imageEl, labelEl);
+        button.append(frameEl, labelEl);
 
         if (typeof openDeckVariantLightbox === "function" && button.dataset.deckId) {
           button.addEventListener("click", () => {

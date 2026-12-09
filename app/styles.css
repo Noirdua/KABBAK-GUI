@@ -1,12 +1,12 @@
     :root {
-      --font-script-main: var(--font-custom-main, "Noto Sans Hebrew"), "Noto Sans Hebrew", "Noto Serif", var(--font-custom-arabic, "Amiri"), "Amiri", "Noto Naskh Arabic", "Noto Sans Phoenician", "Segoe UI Symbol", "Arial Unicode MS", sans-serif;
-      --font-script-display: var(--font-custom-display, "Noto Sans Hebrew"), "Noto Sans Hebrew", "Noto Serif", var(--font-custom-arabic, "Amiri"), "Amiri", "Noto Naskh Arabic", "Noto Sans Phoenician", "Segoe UI Symbol", serif;
+      --font-script-main: var(--font-custom-hebrew, "Noto Sans Hebrew"), var(--font-custom-greek, "Noto Serif"), var(--font-custom-main, "Noto Sans Hebrew"), "Noto Sans Hebrew", "Noto Serif", var(--font-custom-arabic, "Amiri"), "Amiri", "Noto Naskh Arabic", "Noto Sans Phoenician", "Segoe UI Symbol", "Arial Unicode MS", sans-serif;
+      --font-script-display: var(--font-custom-hebrew, "Noto Sans Hebrew"), var(--font-custom-greek, "Noto Serif"), var(--font-custom-display, "Noto Sans Hebrew"), "Noto Sans Hebrew", "Noto Serif", var(--font-custom-arabic, "Amiri"), "Amiri", "Noto Naskh Arabic", "Noto Sans Phoenician", "Segoe UI Symbol", serif;
       --font-script-arabic: var(--font-custom-arabic, "Amiri"), "Amiri", "Noto Naskh Arabic", "Scheherazade New", "Arabic Typesetting", "Arial Unicode MS", serif;
       --font-script-enochian: var(--font-custom-enochian, "Enochian"), "Enochian", "Petrus Enochian", "Segoe UI Historic", "Segoe UI Symbol", serif;
       --font-script-cjk: var(--font-custom-cjk, "Segoe UI"), "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
       --font-script-glyphs: "Noto Sans Hebrew", "Noto Serif", var(--font-custom-arabic, "Amiri"), "Amiri", "Noto Naskh Arabic", "Noto Sans Phoenician";
       --font-ui-script: var(--font-custom-main, "Noto Sans Hebrew"), "Noto Sans Hebrew", "Noto Serif", var(--font-custom-arabic, "Amiri"), "Amiri", "Noto Naskh Arabic", "Noto Sans Phoenician", system-ui, -apple-system, "Segoe UI", Roboto, var(--font-script-cjk), "Segoe UI Symbol", "Arial Unicode MS", sans-serif;
-      --font-family-iching: "IChing";
+      --font-family-iching: var(--font-custom-iching, "IChing");
       --detail-text-scale: 1;
       /* Color theme tokens. These are the "Midnight" (default) values; ui-theme.js
          overrides them inline on <html> when a different preset or custom theme is
@@ -4920,6 +4920,7 @@
       gap: 8px;
       align-content: start;
       width: 100%;
+      min-width: 0;
       /* Thumbnails are generated at 240px wide; without a cap a lone deck
          stretches across the whole gallery track and upscales into mush. */
       max-width: 240px;
@@ -4941,9 +4942,22 @@
       border-color: var(--tt-accent-soft);
       box-shadow: inset 0 0 0 1px rgba(165, 180, 252, 0.28);
     }
-    .tarot-deck-variant-image {
+    .tarot-deck-variant-frame,
+    .tarot-variant-switcher-image {
+      position: relative;
+      display: block;
       width: 100%;
+      min-width: 0;
       aspect-ratio: 2 / 3;
+      overflow: hidden;
+    }
+    .tarot-deck-variant-image {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      max-width: none;
+      aspect-ratio: auto;
       object-fit: contain;
       object-position: center;
       display: block;
@@ -4971,6 +4985,7 @@
       grid-template-columns: auto minmax(0, 1fr) auto;
       align-items: center;
       gap: 8px;
+      min-width: 0;
       max-width: 240px;
       padding: 8px;
       border: 1px solid var(--tt-border);
@@ -5004,8 +5019,12 @@
       cursor: zoom-in;
     }
     .tarot-variant-switcher-img {
+      position: absolute;
+      inset: 0;
       width: 100%;
-      aspect-ratio: 2 / 3;
+      height: 100%;
+      max-width: none;
+      aspect-ratio: auto;
       object-fit: contain;
       object-position: center;
       display: block;
@@ -5020,6 +5039,13 @@
       font-weight: 700;
       color: var(--tt-text-muted);
       font-variant-numeric: tabular-nums;
+    }
+    @media (hover: none), (pointer: coarse), (max-width: 720px) {
+      .tarot-deck-variant,
+      .tarot-deck-variant:hover,
+      .tarot-deck-variant:active {
+        transform: none;
+      }
     }
     @media (max-width: 720px) {
       .tarot-deck-gallery {
