@@ -299,7 +299,7 @@
     const keysEl = document.createElement("div");
     keysEl.className = "kabbak-keyboard-keys";
     keysEl.id = "kabbak-keyboard-keys";
-    keysEl.addEventListener("mousedown", (event) => {
+    keysEl.addEventListener("pointerdown", (event) => {
       if (event.target.closest("button")) event.preventDefault();
     });
     keysEl.addEventListener("click", (event) => {
@@ -393,7 +393,9 @@
   function focusField() {
     const target = state.target;
     if (!target || !target.isConnected) return;
+    if (target.isContentEditable) target.setAttribute("inputmode", "none");
     target.focus({ preventScroll: true });
+    try { navigator.virtualKeyboard?.hide?.(); } catch (_error) {}
     if (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) {
       const start = Number.isFinite(state.selectionStart) ? state.selectionStart : target.value.length;
       const end = Number.isFinite(state.selectionEnd) ? state.selectionEnd : start;
@@ -458,10 +460,12 @@
     state.caseId = "";
     applyScriptFont(field);
     renderKeys();
+    field.setAttribute("inputmode", "none");
     if (document.activeElement !== field) {
       focusField();
       saveSelection();
     }
+    try { navigator.virtualKeyboard?.hide?.(); } catch (_error) {}
     try {
       field.scrollIntoView({ block: "center", behavior: "smooth" });
     } catch (_error) {
@@ -473,8 +477,30 @@
     if (!state.overlay) return;
     state.overlay.hidden = true;
     document.documentElement.classList.remove("kabbak-keyboard-open");
+    if (state.target?.isConnected) state.target.removeAttribute("inputmode");
     state.target = null;
     state.range = null;
+  }
+
+  function insertIntoContentEditable(target, text) {
+    const selection = window.getSelection();
+    let range = state.range && target.contains(state.range.startContainer) ? state.range : null;
+    if (!range) {
+      range = document.createRange();
+      range.selectNodeContents(target);
+      range.collapse(false);
+    }
+    range.deleteContents();
+    const node = document.createTextNode(text);
+    range.insertNode(node);
+    range.setStartAfter(node);
+    range.collapse(true);
+    state.range = range.cloneRange();
+    if (selection) {
+      selection.removeAllRanges();
+      selection.addRange(state.range);
+    }
+    target.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
   function insertText(text) {
@@ -500,10 +526,9 @@
       return;
     }
     if (target.isContentEditable) {
-      focusField();
-      try {
-        document.execCommand("insertText", false, text);
-      } catch (_error) {}
+      target.setAttribute("inputmode", "none");
+      insertIntoContentEditable(target, text);
+      try { navigator.virtualKeyboard?.hide?.(); } catch (_error) {}
       if (state.scriptId === "enochian" && !wasMarked) {
         setEnochianMarker(target, true);
       }

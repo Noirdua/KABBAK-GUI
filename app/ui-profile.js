@@ -977,14 +977,12 @@
       grid.className = "profile-scene-grid";
       if (isDream) {
         grid.appendChild(buildSceneField("Atmosphere", "scene-atmosphere", scene.atmosphere, "fog, night, empty street, gold light…"));
-        grid.appendChild(buildSceneMoodField(scene.mood));
         grid.appendChild(buildSceneEmotionField(scene.emotion));
       } else {
         grid.appendChild(buildSceneTimeField(scene.time, "scene-time", "Start"));
         grid.appendChild(buildSceneTimeField(scene.endTime, "scene-end-time", "End"));
         grid.appendChild(buildSceneField("Scenario", "scene-scenario", scene.scenario, "She goes to buy shoes. An unexpected visitor walks in."));
         grid.appendChild(buildSceneField("Scenery", "scene-place", scene.place, "sun out, dogs on the sidewalk, flowers in buckets"));
-        grid.appendChild(buildSceneMoodField(scene.mood));
         grid.appendChild(buildSceneEmotionField(scene.emotion));
       }
 
@@ -2099,17 +2097,7 @@
       const courtChip = document.createElement("span");
       courtChip.className = "profile-day-card";
       courtChip.innerHTML = /* html-safe-ignore */ `<span class="dc-label">Court</span><span class="dc-name">${escapeHtml(cards.court)}</span>`;
-      courtChip.title = `Click to set mood to ${cards.court}`;
-      courtChip.addEventListener("click", () => {
-        if (state.scenes.length) {
-          const target = state.scenes[0];
-          if (target) {
-            target.mood = cards.court;
-            renderScenes();
-            setStatus(`Set mood to ${cards.court} (date court card)`);
-          }
-        }
-      });
+      courtChip.title = cards.court;
       el.appendChild(courtChip);
     }
 
@@ -2129,18 +2117,7 @@
         `Decan ${cards.decanInfo?.index ?? ""}${decanBand}`.trim(),
         decanRuler ? `ruler ${decanRuler}` : "",
         decanRange,
-        `Click to set mood to ${decanName}`
       ].filter(Boolean).join(" · ");
-      decanChip.addEventListener("click", () => {
-        if (state.scenes.length) {
-          const target = state.scenes[0];
-          if (target) {
-            target.mood = decanName;
-            renderScenes();
-            setStatus(`Set mood to ${decanName} (date decan card)`);
-          }
-        }
-      });
       el.appendChild(decanChip);
     }
 
@@ -2381,138 +2358,236 @@
     window.setTimeout(() => document.addEventListener("mousedown", close), 0);
   }
 
+  function closeToolMenus() {
+    document.querySelectorAll(".journal-tool-menu").forEach((menu) => menu.remove());
+  }
+
+  function openAnchoredMenu(anchor, menu) {
+    const existing = anchor._toolMenu;
+    if (existing?.isConnected) {
+      existing.remove();
+      anchor._toolMenu = null;
+      anchor.setAttribute("aria-expanded", "false");
+      return null;
+    }
+    closeToolMenus();
+    menu.className = "journal-note-picker journal-tool-menu";
+    menu.style.position = "fixed";
+    menu.style.display = "grid";
+    menu.style.zIndex = "500";
+    menu.style.width = "min(240px, calc(100vw - 16px))";
+    const guard = (event) => {
+      if (event.target.closest?.("input, select, textarea")) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    menu.addEventListener("pointerdown", guard);
+    menu.addEventListener("mousedown", guard);
+    document.body.appendChild(menu);
+    const rect = anchor.getBoundingClientRect();
+    menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 248))}px`;
+    menu.style.top = `${Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - 240))}px`;
+    anchor._toolMenu = menu;
+    anchor.setAttribute("aria-expanded", "true");
+    const close = (event) => {
+      if (!menu.isConnected) {
+        document.removeEventListener("mousedown", close);
+        return;
+      }
+      if (menu.contains(event.target) || event.target === anchor) return;
+      menu.remove();
+      anchor._toolMenu = null;
+      anchor.setAttribute("aria-expanded", "false");
+      document.removeEventListener("mousedown", close);
+    };
+    window.setTimeout(() => document.addEventListener("mousedown", close), 0);
+    return menu;
+  }
+
+  function selectionElement(editor) {
+    if (!editor) return null;
+    let node = window.getSelection()?.anchorNode;
+    if (!node || !editor.contains(node)) {
+      node = editor._lastRange?.startContainer || null;
+    }
+    if (!node || !editor.contains(node)) return null;
+    return node.nodeType === 1 ? node : node.parentElement;
+  }
+
+  function rememberEditorRange(editor) {
+    const sel = window.getSelection();
+    if (sel?.rangeCount && editor.contains(sel.anchorNode)) {
+      editor._lastRange = sel.getRangeAt(0).cloneRange();
+    }
+  }
+
+  function activeFormatNames(editor) {
+    const el = selectionElement(editor);
+    if (!el) return [];
+    const names = [];
+    if (el.closest("strong, b")) names.push("Bold");
+    if (el.closest("em, i")) names.push("Italic");
+    if (el.closest("u")) names.push("Underline");
+    if (el.closest("s, strike")) names.push("Strike");
+    if (el.closest("blockquote")) names.push("Quote");
+    if (el.closest("pre")) names.push("Code");
+    return names;
+  }
+
+  function applyToStoredRange(editor, makeNode, selector) {
+    const stored = editor?._lastRange;
+    if (!stored || !editor.contains(stored.startContainer)) return;
+    const anchorEl = stored.startContainer.nodeType === 1
+      ? stored.startContainer
+      : stored.startContainer.parentElement;
+    const existing = selector ? anchorEl?.closest(selector) : null;
+    if (existing && editor.contains(existing)) {
+      const parent = existing.parentNode;
+      while (existing.firstChild) parent.insertBefore(existing.firstChild, existing);
+      parent.removeChild(existing);
+      editor._lastRange = null;
+      return;
+    }
+    const wrap = makeNode();
+    const range = stored.cloneRange();
+    try {
+      range.surroundContents(wrap);
+    } catch (_error) {
+      wrap.appendChild(range.extractContents());
+      range.insertNode(wrap);
+    }
+    editor._lastRange = null;
+  }
+
+  function toggleColor(editor, color) {
+    applyToStoredRange(editor, () => {
+      const span = document.createElement("span");
+      span.style.color = color || "";
+      return span;
+    }, "span[style]");
+  }
+
+  function toggleWrap(editor, selector, tagName) {
+    applyToStoredRange(editor, () => document.createElement(tagName), selector);
+  }
+
+  function openFormatMenu(anchor, editor) {
+    const menu = document.createElement("div");
+    menu.className = "journal-tool-menu";
+    function run(kind, value = "") {
+      if (!editor) return;
+      if (kind === "color") toggleColor(editor, value);
+      else if (kind === "clear") {
+        const el = selectionElement(editor);
+        const tagged = el?.closest("strong, b, em, i, u, s, strike, blockquote, pre, code, span[style]");
+        if (tagged && editor.contains(tagged)) {
+          tagged.replaceWith(...Array.from(tagged.childNodes));
+          editor._lastRange = null;
+        }
+      } else {
+        const map = {
+          bold: ["strong, b", "strong"],
+          italic: ["em, i", "em"],
+          underline: ["u", "u"],
+          strike: ["s, strike", "s"],
+          quote: ["blockquote", "blockquote"],
+          pre: ["pre", "pre"]
+        };
+        const entry = map[kind];
+        if (entry) toggleWrap(editor, entry[0], entry[1]);
+      }
+      editor.dispatchEvent(new Event("input", { bubbles: true }));
+      refreshFormatButton(anchor, editor);
+    }
+    const active = new Set(activeFormatNames(editor));
+    [
+      ["bold", "Bold"],
+      ["italic", "Italic"],
+      ["underline", "Underline"],
+      ["strike", "Strike"],
+      ["quote", "Quote"],
+      ["pre", "Code"]
+    ].forEach(([kind, text]) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = active.has(text) ? `${text} ✓` : text;
+      button.addEventListener("pointerdown", (event) => event.preventDefault());
+      button.addEventListener("click", (event) => {
+        event.preventDefault();
+        run(kind);
+        closeToolMenus();
+      });
+      menu.appendChild(button);
+    });
+    const colorLabel = document.createElement("label");
+    colorLabel.textContent = "Text color";
+    const colorInput = document.createElement("input");
+    colorInput.type = "color";
+    colorInput.addEventListener("input", () => run("color", colorInput.value));
+    colorLabel.appendChild(colorInput);
+    menu.appendChild(colorLabel);
+    const clearBtn = document.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.textContent = "Clear formatting";
+    clearBtn.addEventListener("pointerdown", (event) => event.preventDefault());
+    clearBtn.addEventListener("click", (event) => {
+      event.preventDefault();
+      run("clear");
+      closeToolMenus();
+    });
+    menu.appendChild(clearBtn);
+    const codeBtn = document.createElement("button");
+    codeBtn.type = "button";
+    codeBtn.textContent = "Inline code";
+    codeBtn.addEventListener("pointerdown", (event) => event.preventDefault());
+    codeBtn.addEventListener("click", (event) => {
+      event.preventDefault();
+      if (editor) toggleWrap(editor, "code", "code");
+      refreshFormatButton(anchor, editor);
+      closeToolMenus();
+    });
+    menu.appendChild(codeBtn);
+    return menu;
+  }
+
+  function refreshFormatButton(button, editor) {
+    if (!(button instanceof HTMLElement)) return;
+    const active = activeFormatNames(editor);
+    button.textContent = active.length ? active.join(" · ") : "Format";
+    button.title = active.length ? `Active: ${active.join(", ")}` : "Bold, italic, and other formatting";
+  }
+
   function buildSceneArea(labelText, fieldClass, value, placeholder, options = {}) {
-    const label = document.createElement("label");
+    const label = document.createElement("div");
     label.className = "profile-field";
     const span = document.createElement("span");
     span.textContent = labelText;
 
     const toolbar = document.createElement("div");
-    toolbar.className = "profile-rich-toolbar kabbak-editor-toolbar";
-    const richCmds = [
-      { cmd: "bold", label: "B", title: "Bold" },
-      { cmd: "italic", label: "I", title: "Italic" },
-      { cmd: "underline", label: "U", title: "Underline" },
-      { cmd: "strikeThrough", label: "S", title: "Strikethrough" },
-      { cmd: "justifyLeft", label: "L", title: "Left align" },
-      { cmd: "justifyCenter", label: "C", title: "Center" },
-      { cmd: "justifyRight", label: "R", title: "Right align" }
-    ];
-    richCmds.forEach(({ cmd, label: btnLabel, title }) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "kabbak-editor-btn";
-      btn.textContent = btnLabel;
-      btn.title = title || cmd;
-      btn.addEventListener("click", (e) => {
-        e.preventDefault();
-        const ed = label.querySelector("." + fieldClass);
-        if (ed) {
-          ed.focus();
-          document.execCommand(cmd, false, null);
-        }
-      });
-      toolbar.appendChild(btn);
+    toolbar.className = "profile-rich-toolbar kabbak-editor-toolbar kabbak-editor-toolbar--compact";
+    const formatBtn = document.createElement("button");
+    formatBtn.type = "button";
+    formatBtn.className = "kabbak-editor-btn";
+    formatBtn.textContent = "Format";
+    formatBtn.title = "Bold, italic, and other formatting";
+    formatBtn.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
     });
-
-    // Color picker for text
-    const colorInput = document.createElement("input");
-    colorInput.type = "color";
-    colorInput.title = "Text color";
-    colorInput.style.width = "22px";
-    colorInput.style.height = "16px";
-    colorInput.style.padding = "0";
-    colorInput.style.border = "1px solid #4c3d7a";
-    colorInput.style.verticalAlign = "middle";
-    colorInput.addEventListener("input", (e) => {
-      e.preventDefault();
-      const ed = label.querySelector("." + fieldClass);
-      if (ed) {
-        ed.focus();
-        document.execCommand("foreColor", false, e.target.value);
+    formatBtn.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      editor.setAttribute("inputmode", "none");
+      if (document.activeElement === editor) editor.blur();
+      const existing = formatBtn._toolMenu;
+      if (existing?.isConnected) {
+        existing.remove();
+        formatBtn._toolMenu = null;
+        return;
       }
+      openAnchoredMenu(formatBtn, openFormatMenu(formatBtn, label.querySelector("." + fieldClass)));
     });
-    toolbar.appendChild(colorInput);
-
-    // Quote
-    const quoteBtn = document.createElement("button");
-    quoteBtn.type = "button";
-    quoteBtn.className = "kabbak-editor-btn";
-    quoteBtn.textContent = "❝";
-    quoteBtn.title = "Blockquote";
-    quoteBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      const ed = label.querySelector("." + fieldClass);
-      if (ed) {
-        ed.focus();
-        document.execCommand("formatBlock", false, "blockquote");
-      }
-    });
-    toolbar.appendChild(quoteBtn);
-
-    // Inline code
-    const codeBtn = document.createElement("button");
-    codeBtn.type = "button";
-    codeBtn.className = "kabbak-editor-btn";
-    codeBtn.textContent = "<>";
-    codeBtn.title = "Inline code";
-    codeBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      const ed = label.querySelector("." + fieldClass);
-      if (!ed) return;
-      ed.focus();
-      const sel = window.getSelection();
-      if (sel.rangeCount > 0) {
-        const range = sel.getRangeAt(0);
-        const selectedText = range.toString();
-        const codeEl = document.createElement("code");
-        if (selectedText) {
-          codeEl.textContent = selectedText;
-          range.deleteContents();
-          range.insertNode(codeEl);
-          const newRange = document.createRange();
-          newRange.selectNodeContents(codeEl);
-          sel.removeAllRanges();
-          sel.addRange(newRange);
-        } else {
-          codeEl.textContent = "code";
-          range.insertNode(codeEl);
-        }
-      }
-    });
-    toolbar.appendChild(codeBtn);
-
-    // Code block (pre)
-    const preBtn = document.createElement("button");
-    preBtn.type = "button";
-    preBtn.className = "kabbak-editor-btn";
-    preBtn.textContent = "pre";
-    preBtn.title = "Code block";
-    preBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      const ed = label.querySelector("." + fieldClass);
-      if (ed) {
-        ed.focus();
-        document.execCommand("formatBlock", false, "pre");
-      }
-    });
-    toolbar.appendChild(preBtn);
-
-    // Clear formatting
-    const clearBtn = document.createElement("button");
-    clearBtn.type = "button";
-    clearBtn.className = "kabbak-editor-btn";
-    clearBtn.textContent = "⌫";
-    clearBtn.title = "Remove formatting";
-    clearBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      const ed = label.querySelector("." + fieldClass);
-      if (ed) {
-        ed.focus();
-        document.execCommand("removeFormat", false, null);
-      }
-    });
-    toolbar.appendChild(clearBtn);
+    toolbar.appendChild(formatBtn);
 
     if (options.notesPicker) {
       const noteBtn = document.createElement("button");
@@ -2546,6 +2621,17 @@
       editor.classList.add("kabbak-script-enochian");
     }
     window.KabbakEditor?.addKeyboardButton?.(toolbar, editor);
+    editor.addEventListener("pointerdown", () => closeToolMenus());
+    editor.addEventListener("keyup", () => { rememberEditorRange(editor); refreshFormatButton(formatBtn, editor); });
+    editor.addEventListener("mouseup", () => { rememberEditorRange(editor); refreshFormatButton(formatBtn, editor); });
+    editor.addEventListener("focus", () => refreshFormatButton(formatBtn, editor));
+    document.addEventListener("selectionchange", () => {
+      const node = window.getSelection()?.anchorNode;
+      if (node && editor.contains(node)) {
+        rememberEditorRange(editor);
+        refreshFormatButton(formatBtn, editor);
+      }
+    });
 
     // Quick notes can be dragged from the Quick Notes list and dropped here.
     editor.addEventListener("dragover", (event) => {
@@ -3053,11 +3139,29 @@
     renderList();
     const actions = document.createElement("div");
     actions.className = "profile-attachment-actions";
-    actions.appendChild(addBtn);
-    actions.appendChild(cameraBtn);
-    actions.appendChild(videoBtn);
-    actions.appendChild(recordBtn);
-    actions.appendChild(uploadAudioBtn);
+    const attachBtn = document.createElement("button");
+    attachBtn.type = "button";
+    attachBtn.className = "profile-btn profile-attachment-btn";
+    attachBtn.textContent = "Attach";
+    const menu = document.createElement("div");
+    menu.className = "journal-tool-menu";
+    [addBtn, cameraBtn, videoBtn, recordBtn, uploadAudioBtn].forEach((button) => {
+      button.classList.add("journal-menu-item");
+      button.addEventListener("click", () => closeToolMenus());
+      menu.appendChild(button);
+    });
+    attachBtn.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const existing = attachBtn._toolMenu;
+      if (existing?.isConnected) {
+        existing.remove();
+        attachBtn._toolMenu = null;
+        return;
+      }
+      openAnchoredMenu(attachBtn, menu);
+    });
+    actions.appendChild(attachBtn);
     actions.appendChild(fileInput);
     actions.appendChild(captureInput);
     container.appendChild(span);
@@ -3531,6 +3635,9 @@
       if (attCount > 0) {
         parts.push(`📎 ${attCount}`);
       }
+      if (note.locationLabel) {
+        parts.push(note.locationLabel);
+      }
       meta.textContent = parts.join(" · ");
 
       button.appendChild(top);
@@ -3820,6 +3927,8 @@
     state.occurredOn = String(note?.occurredOn || "").trim() || todayDateValue();
     state.sleptAt = String(note?.sleptAt || "").trim();
     state.awokeAt = String(note?.awokeAt || "").trim();
+    state.entryLocation = note?.location || null;
+    showLoggedLocation(note?.location || journalLocationSnapshot());
     state.scenes = Array.isArray(note?.scenes) && note.scenes.length
       ? note.scenes.map((scene) => ({ 
           ...scene, 
@@ -3932,6 +4041,8 @@
     state.occurredOn = todayDateValue();
     state.sleptAt = "";
     state.awokeAt = "";
+    state.entryLocation = null;
+    showLoggedLocation(journalLocationSnapshot());
     state.scenes = [createEmptyScene(kind !== "dream")];
     state.autoTitle = buildAutoTitle(state.kind, state.occurredOn);
     const { noteTitleEl } = getElements();
@@ -5980,6 +6091,36 @@
     );
   }
 
+  function journalLocationSnapshot() {
+    const loc = state.location;
+    const latitude = Number(loc?.latitude);
+    const longitude = Number(loc?.longitude);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+    return {
+      latitude,
+      longitude,
+      label: String(loc.label || "").trim(),
+      timeZone: String(loc.timeZone || "").trim()
+    };
+  }
+
+  function showLoggedLocation(location) {
+    const el = document.getElementById("profile-note-location");
+    if (!(el instanceof HTMLElement)) return;
+    const label = String(location?.label || "").trim();
+    const latitude = Number(location?.latitude);
+    const longitude = Number(location?.longitude);
+    if (!label && !Number.isFinite(latitude)) {
+      el.hidden = true;
+      el.textContent = "";
+      return;
+    }
+    el.hidden = false;
+    el.textContent = label
+      ? `Location: ${label}`
+      : `Location: ${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+  }
+
   async function saveNote() {
     if (state.saving) {
       return;
@@ -6019,7 +6160,8 @@
         occurredOn,
         sleptAt: state.kind === "dream" ? String(getElements().sleptAtEl?.value || state.sleptAt || "").trim() : "",
         awokeAt: state.kind === "dream" ? String(getElements().awokeAtEl?.value || state.awokeAt || "").trim() : "",
-        scenes
+        scenes,
+        location: journalLocationSnapshot()
       };
       let savedNote;
       const noteId = String(state.activeNoteId || "").trim();

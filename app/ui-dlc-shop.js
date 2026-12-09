@@ -210,6 +210,40 @@
     });
   }
 
+  function collectPhonePages() {
+    const pages = new Map();
+    const skip = new Set(["open-home-menu"]);
+    function add(id, label, group) {
+      const navId = String(id || "").trim();
+      if (!navId || skip.has(navId) || pages.has(navId)) return;
+      const name = String(label || navId).replace(/\s*▾\s*$/, "").replace(/\s+/g, " ").trim();
+      const parent = String(group || "").replace(/\s*▾\s*$/, "").trim();
+      pages.set(navId, {
+        id: navId,
+        label: parent && parent !== name ? `${parent} · ${name}` : name
+      });
+    }
+    const menuPlugin = window.TaroTimeMenuPlugin;
+    if (typeof menuPlugin?.getAllUnits === "function") {
+      const units = menuPlugin.getAllUnits() || {};
+      (units.subpages || []).forEach((unit) => {
+        const parent = unit.parentDropdownEl?.querySelector?.("button")?.textContent || "";
+        add(unit.id, unit.label, parent);
+      });
+      (units.topLevel || []).forEach((unit) => {
+        const trigger = unit.element?.querySelector?.("button[aria-haspopup='menu']");
+        if (trigger) return;
+        add(unit.id, unit.label);
+      });
+    }
+    document.querySelectorAll("#topbar-actions button[id^='open-'], #topbar-actions button[id^='nav-']").forEach((button) => {
+      if (button.getAttribute("aria-haspopup") === "menu") return;
+      const parent = button.closest(".topbar-dropdown")?.querySelector(":scope > button")?.textContent || "";
+      add(button.id, button.getAttribute("aria-label") || button.textContent, parent);
+    });
+    return [...pages.values()].sort((left, right) => left.label.localeCompare(right.label));
+  }
+
   function collectTopbarUnits() {
     if (window.TaroTimeMenuPlugin && typeof window.TaroTimeMenuPlugin.getTopbarUnits === "function") {
       const units = window.TaroTimeMenuPlugin.getTopbarUnits();
@@ -2920,6 +2954,19 @@
           enabled: item?.enabled !== false
         })).filter((item) => item.id && item.navId);
       }
+      const taken = new Set(rows.map((item) => item.navId));
+      collectPhonePages().forEach((unit) => {
+        if (taken.has(unit.id)) return;
+        const known = PHONE_RAIL_DEFAULTS.find((entry) => entry.navId === unit.id);
+        rows.push({
+          id: known?.id || unit.id.replace(/^open-/, ""),
+          label: known?.label || unit.label,
+          icon: known?.icon || "more",
+          section: known?.section || phoneSectionForNav(unit.id),
+          navId: unit.id,
+          enabled: false
+        });
+      });
     } catch (_error) {}
 
     const admin = isAdmin();
@@ -2939,8 +2986,8 @@
       blank.value = "";
       blank.textContent = "Add a page…";
       addSelect.appendChild(blank);
-      collectTopbarUnits().forEach((unit) => {
-        if (!unit.id || taken.has(unit.id) || unit.id === "open-home-menu") return;
+      collectPhonePages().forEach((unit) => {
+        if (!unit.id || taken.has(unit.id)) return;
         const option = document.createElement("option");
         option.value = unit.id;
         option.textContent = unit.label || unit.id;
@@ -3025,7 +3072,7 @@
     addBtn.addEventListener("click", () => {
       const navId = addSelect.value;
       if (!navId) return;
-      const unit = collectTopbarUnits().find((entry) => entry.id === navId);
+      const unit = collectPhonePages().find((entry) => entry.id === navId);
       const known = PHONE_RAIL_DEFAULTS.find((entry) => entry.navId === navId);
       rows.push({
         id: known?.id || navId.replace(/^open-/, ""),

@@ -20,7 +20,8 @@
     answeredCurrent: false,
     loadingQuestion: false,
     autoAdvanceTimer: null,
-    autoAdvanceDelayMs: 1500
+    autoAdvanceDelayMs: 1500,
+    phase: "board"
   };
 
   const FIXED_CATEGORY_OPTIONS = [
@@ -76,6 +77,9 @@
   let feedbackEl;
   let runSerial = 0;
   let resetEl;
+  let startEl;
+  let endEl;
+  let boardNoteEl;
   let scoreCorrectEl;
   let scoreAnsweredEl;
   let scoreAccuracyEl;
@@ -89,6 +93,9 @@
     optionsEl = document.getElementById("quiz-options");
     feedbackEl = document.getElementById("quiz-feedback");
     resetEl = document.getElementById("quiz-reset");
+    startEl = document.getElementById("quiz-start");
+    endEl = document.getElementById("quiz-end");
+    boardNoteEl = document.getElementById("quiz-board-note");
     scoreCorrectEl = document.getElementById("quiz-score-correct");
     scoreAnsweredEl = document.getElementById("quiz-score-answered");
     scoreAccuracyEl = document.getElementById("quiz-score-accuracy");
@@ -548,7 +555,9 @@
     questionTypeEl.textContent = getRunLabel();
     questionEl.textContent = "Run complete. All previously missed questions are now correct.";
     optionsEl.innerHTML = "";
-    feedbackEl.textContent = "Change category/difficulty or press Reset Score to start a new run.";
+    feedbackEl.textContent = "Back on the board.";
+    setBoardNote(`Run complete. ${state.scoreCorrect} correct of ${state.scoreAnswered}.`);
+    showPhase("board");
 
     recordRunToProfile();
   }
@@ -610,6 +619,49 @@
     scoreAccuracyEl.textContent = accuracy;
   }
 
+  function showPhase(phase) {
+    state.phase = phase === "play" ? "play" : "board";
+    const section = document.getElementById("quiz-section");
+    const play = section?.querySelector(".quiz-play");
+    const board = section?.querySelector(".quiz-board");
+    section?.classList.toggle("is-quiz-play", state.phase === "play");
+    if (play instanceof HTMLElement) play.hidden = state.phase !== "play";
+    if (board instanceof HTMLElement) board.hidden = state.phase === "play";
+  }
+
+  function setBoardNote(message) {
+    if (boardNoteEl instanceof HTMLElement) {
+      boardNoteEl.textContent = message || "";
+    }
+  }
+
+  function appendQuizRichText(parent, text) {
+    const source = String(text || "");
+    const pattern = /⟦iching:(hexagram|trigram|binary):([^⟧]+)⟧/g;
+    let cursor = 0;
+    let match = pattern.exec(source);
+    if (!match) {
+      parent.append(document.createTextNode(source));
+      return;
+    }
+    while (match) {
+      if (match.index > cursor) {
+        parent.append(document.createTextNode(source.slice(cursor, match.index)));
+      }
+      const glyph = window.KabbakFonts?.createGlyph?.("iching", match[1], match[2], "quiz-glyph iching-font-glyph");
+      if (glyph) {
+        parent.append(glyph);
+      } else {
+        parent.append(document.createTextNode(match[2]));
+      }
+      cursor = match.index + match[0].length;
+      match = pattern.exec(source);
+    }
+    if (cursor < source.length) {
+      parent.append(document.createTextNode(source.slice(cursor)));
+    }
+  }
+
   function renderQuestion(question) {
     if (!isReady()) {
       return;
@@ -619,8 +671,10 @@
     state.currentQuestion = question;
     state.answeredCurrent = false;
 
+    showPhase("play");
     questionTypeEl.textContent = question.category;
-    questionEl.textContent = question.prompt;
+    questionEl.textContent = "";
+    appendQuizRichText(questionEl, question.prompt);
     feedbackEl.textContent = "Choose the best answer.";
 
     optionsEl.innerHTML = "";
@@ -628,7 +682,10 @@
       const button = document.createElement("button");
       button.type = "button";
       button.className = "quiz-option";
-      button.textContent = `${String.fromCharCode(65 + index)}. ${optionText}`;
+      const marker = document.createElement("span");
+      marker.textContent = `${String.fromCharCode(65 + index)}. `;
+      button.append(marker);
+      appendQuizRichText(button, optionText);
       button.dataset.optionIndex = String(index);
       button.addEventListener("click", () => {
         submitAnswer(index);
@@ -763,17 +820,37 @@
 
     categoryEl.addEventListener("change", () => {
       state.selectedCategory = String(categoryEl.value || "random");
-      void startRun(true);
     });
 
     difficultyEl.addEventListener("change", () => {
       state.selectedDifficulty = String(difficultyEl.value || "normal").toLowerCase();
       syncDifficultyControl();
-      void startRun(true);
+    });
+
+    startEl?.addEventListener("click", () => {
+      setBoardNote("");
+      void startRun(false);
+    });
+
+    endEl?.addEventListener("click", () => {
+      clearAutoAdvanceTimer();
+      state.currentQuestion = null;
+      state.answeredCurrent = true;
+      state.runUnseenKeys = [];
+      state.runRetryKeys = [];
+      state.runQuestions = [];
+      setBoardNote(state.scoreAnswered
+        ? `Quiz ended. ${state.scoreCorrect} correct of ${state.scoreAnswered}.`
+        : "");
+      showPhase("board");
+      recordRunToProfile();
     });
 
     resetEl.addEventListener("click", () => {
-      void startRun(true);
+      state.scoreCorrect = 0;
+      state.scoreAnswered = 0;
+      updateScoreboard();
+      setBoardNote("Score reset.");
     });
   }
 
@@ -799,27 +876,29 @@
       return;
     }
 
+    try {
+      await window.KabbakFonts?.load?.();
+    } catch (_error) {}
     await refreshQuestionBank(referenceData, magickDataset);
-    const categoryAdjusted = renderCategoryOptions();
+    renderCategoryOptions();
     syncDifficultyControl();
-
-    if (categoryAdjusted) {
-      await startRun(false);
-      return;
+    if (state.phase !== "play") {
+      showPhase("board");
     }
-
-    const hasRunPending = state.runUnseenKeys.length > 0 || state.runRetryKeys.length > 0;
-    if (!state.currentQuestion && !hasRunPending) {
-      await startRun(false);
-      return;
-    }
-
-    if (!state.currentQuestion && hasRunPending) {
-      await showNextQuestion();
-    }
-
     updateScoreboard();
   }
+
+  document.addEventListener("fonts:loaded", () => {
+    if (window.TarotSectionStateUi?.getActiveSection?.() !== "quiz" || state.phase === "play") {
+      return;
+    }
+    const referenceData = ensureQuizSection._referenceData;
+    const magickDataset = ensureQuizSection._magickDataset;
+    if (!referenceData && !magickDataset) return;
+    void refreshQuestionBank(referenceData, magickDataset).then(() => {
+      renderCategoryOptions();
+    });
+  });
 
   window.QuizSectionUi = {
     ensureQuizSection,

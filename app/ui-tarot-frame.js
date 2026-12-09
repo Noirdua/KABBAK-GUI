@@ -5139,6 +5139,24 @@
     return slotEl;
   }
 
+  function refreshFrameSlots(slotIds) {
+    const cardMap = getCardMap(getCards());
+    const ids = Array.from(new Set((Array.isArray(slotIds) ? slotIds : []).map((slotId) => String(slotId || "").trim()).filter(Boolean)));
+    ids.forEach((slotId) => {
+      const parsed = parseSlotId(slotId);
+      const current = getSlotElement(slotId);
+      if (!parsed || !(current instanceof HTMLElement)) {
+        return;
+      }
+      current.replaceWith(createSlot(parsed.row, parsed.column, getAssignedCard(slotId, cardMap)));
+    });
+    const countEl = getElements().tarotFrameOverviewEl?.querySelector(".tarot-frame-panel-count");
+    if (countEl instanceof HTMLElement) {
+      countEl.textContent = buildPanelCountText();
+    }
+    syncSelectionChip();
+  }
+
   function createLegend(layoutPreset) {
     const legendEl = document.createElement("div");
     legendEl.className = "tarot-frame-legend";
@@ -6227,6 +6245,9 @@
 
     // Perform mutations + heavy render BEFORE starting the drop animation so the
     // WAAPI tween itself runs smoothly to completion with no main-thread work at the end.
+    if (state.drag) {
+      state.drag.hoverSlotIds = [];
+    }
     if (deleteActive) {
       dragSlotIds.forEach((slotId) => {
         removeCardFromSlot(slotId);
@@ -6234,21 +6255,24 @@
       if (dragSlotIds.length > 1) {
         setSelectedSlotIds([]);
       }
-      render({ preserveViewport: true });
+      refreshFrameSlots(dragSlotIds);
       setStatus(dragSlotIds.length > 1
         ? `Removed ${dragSlotIds.length} selected cards from the frame grid.`
         : `${getDisplayCardName(draggedCard)} removed from the frame grid.`);
     } else if (dragSlotIds.length > 1 && dropPlan?.valid && dropPlan.moved) {
       applyGroupMove(dropPlan);
       setSelectedSlotIds(dropPlan.targetSlotIds);
-      render({ preserveViewport: true });
+      refreshFrameSlots([
+        ...dragSlotIds,
+        ...(Array.isArray(dropPlan.targetSlotIds) ? dropPlan.targetSlotIds : [])
+      ]);
       setStatus(`${dragSlotIds.length} selected cards moved together. Anchor card snapped to ${describeSlot(targetSlotId)}.`);
     } else if (moved) {
       swapOrMoveSlots(sourceSlotId, targetSlotId);
       if (singleWasSelected) {
         setSelectedSlotIds([targetSlotId]);
       }
-      render({ preserveViewport: true });
+      refreshFrameSlots([sourceSlotId, targetSlotId]);
       setStatus(`${getDisplayCardName(draggedCard)} snapped to ${describeSlot(targetSlotId)}.`);
     } else if (dragSlotIds.length > 1 && dropPlan && !dropPlan.valid && dropPlan.reason) {
       setStatus(dropPlan.reason);

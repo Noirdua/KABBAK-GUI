@@ -32,7 +32,7 @@
     ],
     tarotFrame: [
       "node_modules/html2canvas/dist/html2canvas.min.js",
-      "app/ui-tarot-frame.js?v=20260925-fly4"
+      "app/ui-tarot-frame.js?v=20261209-frame-drop"
     ],
     tarotHouse: [
       "app/ui-tarot-house.js?v=20260923-card-names"
@@ -103,10 +103,10 @@
       "app/ui-quiz-bank-builtins-domains.js?v=20260923-shared",
       "app/ui-quiz-bank-builtins.js?v=20260923-shared",
       "app/ui-quiz-bank.js?v=20260923-shared",
-      "app/ui-quiz.js?v=20260919-demo-personal",
+      "app/ui-quiz.js?v=20261209-quiz-board",
       "app/quiz-plugin-helpers.js?v=20260923-shared",
       "app/quiz-calendars.js?v=20260923-shared",
-      "app/quiz-connections.js?v=20260923-shared"
+      "app/quiz-connections.js?v=20261209-letter-spelling"
     ],
     community: [
       "app/ui-board.js?v=20261027-enochian-persist"
@@ -138,7 +138,7 @@
     ],
     profile: [
       "app/ui-post-editor.js?v=20261208-sanitize",
-      "app/ui-profile.js?v=20261208-sanitize"
+      "app/ui-profile.js?v=20261209-format-isolate"
     ]
   };
 

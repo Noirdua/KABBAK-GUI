@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#18181b">
   <!-- Content-Security-Policy: see README "Content Security Policy". No inline scripts or
        inline event handlers are allowed; plugins load as blob: scripts. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' blob:; img-src 'self' data: blob: http: https:; font-src 'self' data: blob: http: https:; media-src 'self' data: blob: http: https:; connect-src 'self' http: https: ws: wss: blob: data:; frame-src 'self' http: https: blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' blob: http: https:; img-src 'self' data: blob: http: https:; font-src 'self' data: blob: http: https:; media-src 'self' data: blob: http: https:; connect-src 'self' http: https: ws: wss: blob: data:; frame-src 'self' http: https: blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta http-equiv="Permissions-Policy" content="microphone=(self), camera=(self)">
   <link id="app-favicon" rel="icon" href="app/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="node_modules/@toast-ui/calendar/dist/toastui-calendar.min.css?v=20260309-home-calendar-fix">
@@ -23,7 +23,7 @@
   <link rel="stylesheet" href="node_modules/@fontsource/amiri/arabic-700.css">
   <link rel="stylesheet" href="node_modules/@fontsource/noto-naskh-arabic/arabic-400.css">
   <link rel="stylesheet" href="node_modules/@fontsource/noto-rashi-hebrew/400.css">
-  <link rel="stylesheet" href="app/styles.css?v=20261209-font-slots">
+  <link rel="stylesheet" href="app/styles.css?v=20261209-format-isolate">
   <link rel="stylesheet" href="app/ui-look.css?v=20260912-kind-active">
   <style>
     #app-loading-screen {
@@ -742,7 +742,8 @@
               </label>
               <span id="profile-sleep-hours" class="profile-sleep-hours"></span>
             </div>
-            <div id="profile-day-cards" class="profile-day-cards" title="Date tarot cards for occurredOn (court + active decan). Click to use as mood."></div>
+            <span id="profile-note-location" class="profile-note-location" hidden></span>
+            <div id="profile-day-cards" class="profile-day-cards" title="Sun, decan, court, and moon for this date."></div>
           </div>
           <label class="profile-field" for="profile-note-title">Title            <input id="profile-note-title" type="text" maxlength="300" placeholder="Filled in for you">
           </label>
@@ -2280,10 +2281,10 @@
   </section>
   <section id="quiz-section" hidden>
     <div class="quiz-layout">
-      <div class="quiz-card">
+      <div class="quiz-card quiz-board">
         <div class="detail-heading">
           <h2>Correspondence Quiz</h2>
-          <div class="detail-type">Random correspondence questions with real-value options only</div>
+          <div class="detail-type">Choose a category, then start. The board stays here until the run ends.</div>
         </div>
         <div class="quiz-toolbar">
           <label class="quiz-category-label" for="quiz-category">Category</label>
@@ -2317,14 +2318,19 @@
           <div class="quiz-leaderboard-title">Leaderboard <span class="quiz-leaderboard-note">public players only</span></div>
           <div id="quiz-leaderboard-list" class="quiz-leaderboard-list"></div>
         </div>
+        <div id="quiz-board-note" class="body-text"></div>
+        <div class="quiz-actions">
+          <button id="quiz-start" class="settings-trigger" type="button">Start quiz</button>
+          <button id="quiz-reset" class="settings-trigger" type="button">Reset Score</button>
+        </div>
       </div>
-      <div class="quiz-card" aria-live="polite">
+      <div class="quiz-card quiz-play" aria-live="polite" hidden>
         <div id="quiz-question-type" class="detail-type">--</div>
         <p id="quiz-question" class="quiz-question">Loading question…</p>
         <div id="quiz-options" class="quiz-options"></div>
         <div id="quiz-feedback" class="body-text">Choose the best answer.</div>
         <div class="quiz-actions">
-          <button id="quiz-reset" class="settings-trigger" type="button">Reset Score</button>
+          <button id="quiz-end" class="settings-trigger" type="button">End quiz</button>
         </div>
       </div>
     </div>
@@ -3419,12 +3425,12 @@
   <script src="app/card-images.js?v=20261208-lean-warm"></script>
   <script src="app/ui-now-helpers.js?v=20260807-deck-active-fix"></script>
   <script src="app/ui-now.js?v=20260916-sky-revamp"></script>
-  <script src="app/ui-text-editor.js?v=20261027-enochian-persist-v2"></script>
-  <script src="app/lazy-sections.js?v=20261209-iching-deck-next"></script>
+  <script src="app/ui-text-editor.js?v=20261209-keyboard-nokeys"></script>
+  <script src="app/lazy-sections.js?v=20261209-format-isolate"></script>
   <script src="app/ui-sequence-nav.js?v=20261208-seq-arrows"></script>
   <script src="app/ui-search-text.js?v=20260811-link-search-01"></script>
   <script src="app/ui-settings.js?v=20261208-lean-warm"></script>
-  <script src="app/ui-dlc-shop.js?v=20261028-terminal-themes"></script>
+  <script src="app/ui-dlc-shop.js?v=20261209-phone-pages"></script>
 
   <script src="app/ui-chrome.js?v=20260915-cube-ux"></script>
   <script src="app/ui-navigation.js?v=20260923-shared"></script>

@@ -842,12 +842,148 @@
       templatesByCategory.get(template.categoryId).push(template);
     });
 
+    if (window.KabbakFonts?.isSymbolLoaded?.("iching")) {
+      templates.push(...buildIChingGlyphTemplates(trigrams, hexagrams));
+    }
+    const greekLetters = Array.isArray(alphabets?.greek) ? alphabets.greek : [];
+    templates.push(...buildSpellingTemplates(hebrewLetters, "hebrew"));
+    templates.push(...buildSpellingTemplates(greekLetters, "greek"));
+
     cache.referenceData = referenceData;
     cache.magickDataset = magickDataset;
     cache.templates = templates;
     cache.templatesByCategory = templatesByCategory;
 
     return templates;
+  }
+
+  function ichingGlyph(group, key) {
+    const character = window.KabbakFonts?.symbol?.("iching", group, key);
+    return character ? `⟦iching:${group}:${key}⟧` : "";
+  }
+
+  function buildIChingGlyphTemplates(trigrams, hexagrams) {
+    const helpers = window.QuizPluginHelpers || {};
+    const makeTemplate = helpers.makeTemplate;
+    if (typeof makeTemplate !== "function") return [];
+    const rows = [];
+    const figures = (Array.isArray(hexagrams) ? hexagrams : [])
+      .filter((entry) => Number.isFinite(Number(entry?.number)) && entry?.name)
+      .map((entry) => ({
+        group: "hexagram",
+        key: String(Math.trunc(Number(entry.number))),
+        label: `${Math.trunc(Number(entry.number))} · ${entry.name}`
+      }))
+      .filter((entry) => ichingGlyph(entry.group, entry.key));
+    const signs = (Array.isArray(trigrams) ? trigrams : [])
+      .filter((entry) => entry?.name && entry?.binary && !entry.special)
+      .map((entry) => ({
+        group: "trigram",
+        key: String(entry.binary),
+        label: entry.name
+      }))
+      .filter((entry) => ichingGlyph(entry.group, entry.key));
+    const namePool = figures.map((entry) => entry.label);
+    const glyphPool = figures.map((entry) => ichingGlyph(entry.group, entry.key));
+    figures.forEach((entry) => {
+      const glyph = ichingGlyph(entry.group, entry.key);
+      rows.push(makeTemplate(
+        `iching-glyph-name-${entry.key}`,
+        "iching-glyphs",
+        "I Ching Glyphs",
+        `Which hexagram is this? ${glyph}`,
+        entry.label,
+        namePool
+      ));
+      rows.push(makeTemplate(
+        `iching-glyph-figure-${entry.key}`,
+        "iching-glyphs",
+        "I Ching Glyphs",
+        `Which figure is ${entry.label}?`,
+        glyph,
+        glyphPool
+      ));
+    });
+    const trigramNames = signs.map((entry) => entry.label);
+    const trigramGlyphs = signs.map((entry) => ichingGlyph(entry.group, entry.key));
+    signs.forEach((entry) => {
+      const glyph = ichingGlyph(entry.group, entry.key);
+      rows.push(makeTemplate(
+        `iching-trigram-glyph-name-${entry.key}`,
+        "iching-glyphs",
+        "I Ching Glyphs",
+        `Which trigram is this? ${glyph}`,
+        entry.label,
+        trigramNames
+      ));
+      rows.push(makeTemplate(
+        `iching-trigram-glyph-figure-${entry.key}`,
+        "iching-glyphs",
+        "I Ching Glyphs",
+        `Which figure is the ${entry.label} trigram?`,
+        glyph,
+        trigramGlyphs
+      ));
+    });
+    return rows.filter(Boolean);
+  }
+
+  function sameInitialSpellings(correct, blockedNames) {
+    const answer = normalizeOption(correct);
+    const initial = answer.charAt(0).toLowerCase();
+    if (!answer || !initial) return [];
+    const blocked = new Set((blockedNames || []).map((name) => normalizeKey(name)));
+    blocked.delete(normalizeKey(answer));
+    const found = [];
+    function add(value) {
+      const text = normalizeOption(value);
+      if (!text || text.charAt(0).toLowerCase() !== initial) return;
+      const key = normalizeKey(text);
+      if (!key || key === normalizeKey(answer) || blocked.has(key) || found.some((item) => normalizeKey(item) === key)) return;
+      found.push(text);
+    }
+    const stem = answer.replace(/h$/i, "");
+    add(`${stem}h`);
+    add(stem);
+    add(answer.replace(/th/ig, "t"));
+    add(answer.replace(/t(?!h)/ig, "th"));
+    add(answer.replace(/ph/ig, "f"));
+    add(answer.replace(/f/ig, "ph"));
+    add(answer.replace(/kh/ig, "ch"));
+    add(answer.replace(/ch/ig, "kh"));
+    add(answer.replace(/e/i, "a"));
+    add(answer.replace(/a/i, "e"));
+    add(answer.replace(/i/i, "e"));
+    add(answer.replace(/y/i, "i"));
+    add(answer.replace(/v/i, "w"));
+    add(answer.replace(/w/i, "v"));
+    add(answer.replace(/k/i, "c"));
+    add(answer.replace(/c/i, "k"));
+    add(`${answer}${answer.slice(-1)}`);
+    ["et", "at", "ed", "ah", "eth", "e"].forEach((suffix) => {
+      add(`${answer.replace(/[aeiou]+$/i, "")}${suffix}`);
+    });
+    return found;
+  }
+
+  function buildSpellingTemplates(letters, alphabetLabel) {
+    const helpers = window.QuizPluginHelpers || {};
+    const makeTemplate = helpers.makeTemplate;
+    if (typeof makeTemplate !== "function") return [];
+    const usable = (letters || []).filter((letter) => normalizeOption(letter?.name || letter?.displayName) && normalizeOption(letter?.char));
+    const names = usable.map((letter) => normalizeOption(letter.name || letter.displayName));
+    return usable.map((letter) => {
+      const answer = normalizeOption(letter.name || letter.displayName);
+      const pool = [answer, ...sameInitialSpellings(answer, names)];
+      return makeTemplate(
+        `spell-${alphabetLabel}-${normalizeKey(letter.hebrewLetterId || letter.id || answer)}`,
+        "letter-spelling",
+        "Letter Spelling",
+        `How is ${letter.char} spelled?`,
+        answer,
+        pool
+      );
+    }).filter(Boolean);
   }
 
   function buildConnectionTemplates(referenceData, magickDataset) {
