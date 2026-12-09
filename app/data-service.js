@@ -341,11 +341,12 @@
   // an older API without that route (404/405), the legacy `apiKey` query param.
   // The long-lived key is only used as that fallback (and until the first token
   // arrives); the token is refreshed before it expires.
-  const mediaAuth = { mode: "unknown", key: "", token: "", expiresAtMs: 0, timer: null, inflight: null, retryMs: 5000 };
+  const mediaAuth = { mode: "unknown", key: "", token: "", expiresAtMs: 0, timer: null, inflight: null, retryMs: 5000, gateDone: false };
 
   function resetMediaAuth(apiKey) {
     if (mediaAuth.timer) clearTimeout(mediaAuth.timer);
-    Object.assign(mediaAuth, { mode: "unknown", key: apiKey, token: "", expiresAtMs: 0, timer: null, inflight: null, retryMs: 5000 });
+    Object.assign(mediaAuth, { mode: "unknown", key: apiKey, token: "", expiresAtMs: 0, timer: null, inflight: null, retryMs: 5000, gateDone: false });
+    armMediaAuthGate();
   }
 
   function scheduleMediaAuth(delayMs, run) {
@@ -366,6 +367,114 @@
     }
     return {};
   }
+
+
+  // First-render gate: while the media token is still unknown, hold back API
+  // media URLs that have no auth yet, so the browser does not request them,
+  // get a 401 and need a retry. The gate opens as soon as the token request
+  // settles (any outcome) or after MEDIA_AUTH_GATE_MS, whichever is first, so a
+  // missing or slow token can never block rendering. rewriteLiveMediaUrls()
+  // stays the safety net for anything that slipped through.
+  const MEDIA_AUTH_GATE_MS = 1500;
+  const heldMedia = new Map();
+  let gateTimer = null;
+
+  function armMediaAuthGate() {
+    if (gateTimer) clearTimeout(gateTimer);
+    gateTimer = setTimeout(() => {
+      gateTimer = null;
+      openMediaAuthGate();
+    }, MEDIA_AUTH_GATE_MS);
+  }
+
+  function openMediaAuthGate() {
+    if (mediaAuth.gateDone && !heldMedia.size) return;
+    // Release held elements only once the token is known or the timeout fired.
+    if (!mediaAuthSettled() && gateTimer) return;
+    mediaAuth.gateDone = true;
+    if (gateTimer) {
+      clearTimeout(gateTimer);
+      gateTimer = null;
+    }
+    const held = [...heldMedia.entries()];
+    heldMedia.clear();
+    held.forEach(([node, item]) => {
+      try {
+        item.set.call(node, item.url);
+      } catch (_error) {}
+    });
+    if (held.length) rewriteLiveMediaUrls();
+  }
+
+  function mediaAuthSettled() {
+    return mediaAuth.mode !== "unknown";
+  }
+
+  // True when `value` is an API media URL that would be sent without auth while
+  // the token is still unknown.
+  function shouldHoldMediaUrl(value) {
+    if (mediaAuth.gateDone || mediaAuthSettled()) return false;
+    if (!getApiKey()) return false;
+    const text = String(value || "");
+    if (!text || text.startsWith("blob:") || text.startsWith("data:")) return false;
+    const { apiBaseUrl } = resolveConnectionSettings();
+    if (!apiBaseUrl) return false;
+    let url;
+    let apiOrigin;
+    try {
+      apiOrigin = new URL(apiBaseUrl).origin;
+      url = new URL(text, window.location.href);
+    } catch (_error) {
+      return false;
+    }
+    if (url.origin !== apiOrigin) return false;
+    if (!/^\/api\/v1\/(assets|profile)\//.test(url.pathname)) return false;
+    return !url.searchParams.has("ms") && !url.searchParams.has("apiKey") && !url.searchParams.has("api_key");
+  }
+
+  function installMediaAuthGate() {
+    const patch = (proto, prop) => {
+      const descriptor = Object.getOwnPropertyDescriptor(proto, prop);
+      if (!descriptor || typeof descriptor.set !== "function") return;
+      Object.defineProperty(proto, prop, {
+        configurable: true,
+        enumerable: descriptor.enumerable,
+        get: descriptor.get,
+        set(value) {
+          if (shouldHoldMediaUrl(value)) {
+            heldMedia.set(this, { url: value, set: descriptor.set });
+            return;
+          }
+          heldMedia.delete(this);
+          descriptor.set.call(this, value);
+        }
+      });
+    };
+    patch(HTMLImageElement.prototype, "src");
+    patch(HTMLMediaElement.prototype, "src");
+
+    const nativeSetAttribute = Element.prototype.setAttribute;
+    Element.prototype.setAttribute = function (name, value) {
+      const attr = String(name || "").toLowerCase();
+      const isMedia = this instanceof HTMLImageElement || this instanceof HTMLMediaElement || this instanceof HTMLSourceElement;
+      if (attr === "src" && isMedia) {
+        if (shouldHoldMediaUrl(value)) {
+          heldMedia.set(this, {
+            url: value,
+            set(next) { nativeSetAttribute.call(this, "src", next); }
+          });
+          return undefined;
+        }
+        heldMedia.delete(this);
+      }
+      return nativeSetAttribute.call(this, name, value);
+    };
+  }
+
+  installMediaAuthGate();
+  armMediaAuthGate();
+  // Ask for the token right away so it is usually ready before the first images.
+  refreshMediaAuth().catch(() => {});
 
   function rewriteLiveMediaUrls() {
     const params = currentMediaParams();
@@ -422,6 +531,7 @@
         if (!token) {
           mediaAuth.mode = "open";
           mediaAuth.token = "";
+          openMediaAuthGate();
           rewriteLiveMediaUrls();
           return mediaAuth.mode;
         }
@@ -431,6 +541,7 @@
         mediaAuth.expiresAtMs = Date.parse(payload?.expiresAt) || Date.now() + ttlMs;
         const delay = Math.max(15000, Math.min(ttlMs * 0.6, mediaAuth.expiresAtMs - Date.now() - 30000));
         scheduleMediaAuth(delay, () => { refreshMediaAuth().catch(() => {}); });
+        openMediaAuthGate();
         rewriteLiveMediaUrls();
         return mediaAuth.mode;
       })
@@ -438,6 +549,7 @@
         if (mediaAuth.key !== forKey) return mediaAuth.mode;
         if (error?.status === 404 || error?.status === 405) {
           mediaAuth.mode = "legacy";
+          openMediaAuthGate();
           rewriteLiveMediaUrls();
           return mediaAuth.mode;
         }
