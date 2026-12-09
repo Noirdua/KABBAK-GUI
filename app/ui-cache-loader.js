@@ -193,20 +193,18 @@
       }
 
       if (hasDecks) {
-        if (showSplashProgress || showOverlay) setProgress(10, "Caching deck images…");
+        if (showSplashProgress || showOverlay) setProgress(10, "Preparing deck…");
         const normalizedActive = String(activeDeckId || "").trim().toLowerCase();
-        // Thumbnails for everything (lightweight), full images only for the
-        // active deck. Time-box the preload so a slow deck server never
-        // leaves the loader card on screen.
+        // Warm only what every screen needs: the active deck's card back.
+        // Card faces and thumbnails load on demand (the detail panel loads the
+        // current card's variants; grids use loading="lazy"), so opening the
+        // app no longer downloads every card of every deck.
         const preload = (async () => {
-          await cardImages.preloadAllDeckImages?.({
-            includeThumbnails: true,
-            includeFull: false
-          });
           if (normalizedActive) {
             await cardImages.preloadDeckImages?.(normalizedActive, {
-              includeThumbnails: true,
-              includeFull: true
+              includeThumbnails: false,
+              includeFull: false,
+              includeCardBack: true
             });
           }
         })();

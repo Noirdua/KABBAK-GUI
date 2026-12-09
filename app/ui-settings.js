@@ -1285,11 +1285,11 @@
       emitSettingsUpdated(normalized);
       applyExternalSettings(normalized);
       window.TarotCardImages?.scheduleDeckImagePreload?.(nextDeckId, {
-        background: false,
-        includeThumbnails: true,
-        includeFull: true
+        background: true,
+        includeThumbnails: false,
+        includeFull: false
       });
-      setStatus(`Active deck set to ${nextDeckId}. Caching images in this browser...`);
+      setStatus(`Active deck set to ${nextDeckId}.`);
     };
     if (nowTarotDeckEl) {
       nowTarotDeckEl.addEventListener("change", onDeckSelectChange);

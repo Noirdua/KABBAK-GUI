@@ -22,7 +22,7 @@
       "app/ui-tarot-lightbox.js?v=20261111-tarot-text-list-2",
       "app/ui-tarot-relations.js?v=20260923-shared",
       "app/ui-tarot-card-derivations.js?v=20260307b",
-      "app/ui-tarot-detail.js?v=20261110-tarot-commentaries-2",
+      "app/ui-tarot-detail.js?v=20261208-lean-warm",
       "app/ui-tarot-relation-display.js?v=20260307b",
       "app/ui-tarot.js?v=20261110-tarot-commentaries-2",
       "app/ui-tarot-spread.js?v=20260925-minor-images",
