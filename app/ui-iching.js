@@ -626,13 +626,18 @@
       if (!ready || typeof window.TarotUiLightbox?.open !== "function") return;
       const primary = buildHexagramCardRequest(Number(number), deckId);
       if (!primary) return;
-      const decks = (Array.isArray(deckList) ? deckList : []).filter((deck) => deck?.id);
+      const decks = (Array.isArray(deckList) ? deckList : [])
+        .filter((deck) => deck?.id && buildHexagramCardRequest(Number(number), deck.id));
+      const sequenceIds = decks.map((deck) => String(deck.id));
+      const activeDeckId = String(deckId || "");
       window.TarotUiLightbox.open({
         ...primary,
-        sequenceIds: Array.from({ length: 64 }, (_value, index) => `hex-${index + 1}`),
-        resolveCardById: (cardId) => {
-          const match = String(cardId || "").match(/^hex-(\d+)$/);
-          return match ? buildHexagramCardRequest(Number(match[1]), deckId) : null;
+        sequenceId: activeDeckId,
+        deckId: activeDeckId,
+        sequenceIds,
+        resolveCardById: (sequenceId) => {
+          const request = buildHexagramCardRequest(Number(number), sequenceId);
+          return request ? { ...request, sequenceId: String(sequenceId), deckId: String(sequenceId) } : null;
         },
         allowOverlayCompare: true,
         allowDeckCompare: decks.length > 1,
@@ -680,13 +685,16 @@
       img.src = request.src;
       img.alt = entry?.name || request.label;
       img.loading = "lazy";
+      const frame = document.createElement("span");
+      frame.className = "tarot-deck-variant-frame";
+      frame.appendChild(img);
       const label = document.createElement("span");
       label.className = "tarot-deck-variant-label";
       const deckName = document.createElement("span");
       deckName.className = "tarot-deck-variant-deck";
       deckName.textContent = deck.label || deck.id;
       label.appendChild(deckName);
-      item.append(img, label);
+      item.append(frame, label);
       item.addEventListener("click", () => {
         openHexagramInReader(number, deck.id, deckList, img.getBoundingClientRect());
       });
