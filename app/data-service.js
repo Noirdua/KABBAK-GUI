@@ -341,11 +341,65 @@
   // an older API without that route (404/405), the legacy `apiKey` query param.
   // The long-lived key is only used as that fallback (and until the first token
   // arrives); the token is refreshed before it expires.
-  const mediaAuth = { mode: "unknown", key: "", token: "", expiresAtMs: 0, timer: null, inflight: null };
+  const mediaAuth = { mode: "unknown", key: "", token: "", expiresAtMs: 0, timer: null, inflight: null, retryMs: 5000 };
 
   function resetMediaAuth(apiKey) {
     if (mediaAuth.timer) clearTimeout(mediaAuth.timer);
-    Object.assign(mediaAuth, { mode: "unknown", key: apiKey, token: "", expiresAtMs: 0, timer: null, inflight: null });
+    Object.assign(mediaAuth, { mode: "unknown", key: apiKey, token: "", expiresAtMs: 0, timer: null, inflight: null, retryMs: 5000 });
+  }
+
+  function scheduleMediaAuth(delayMs, run) {
+    if (mediaAuth.timer) clearTimeout(mediaAuth.timer);
+    mediaAuth.timer = setTimeout(() => {
+      mediaAuth.timer = null;
+      run();
+    }, delayMs);
+  }
+
+  function currentMediaParams() {
+    if (mediaAuth.mode === "signed" && mediaAuth.token && mediaAuth.expiresAtMs > Date.now()) {
+      return { ms: mediaAuth.token };
+    }
+    if (mediaAuth.mode === "legacy") {
+      const apiKey = getApiKey();
+      return apiKey ? { apiKey } : {};
+    }
+    return {};
+  }
+
+  function rewriteLiveMediaUrls() {
+    const params = currentMediaParams();
+    if (!Object.keys(params).length) return;
+    const { apiBaseUrl } = resolveConnectionSettings();
+    if (!apiBaseUrl) return;
+    let apiOrigin = "";
+    try {
+      apiOrigin = new URL(apiBaseUrl).origin;
+    } catch (_error) {
+      return;
+    }
+    document.querySelectorAll("img[src], audio[src], video[src], source[src], link[href]").forEach((node) => {
+      const attr = node.hasAttribute("src") ? "src" : "href";
+      const value = node.getAttribute(attr) || "";
+      if (!value || value.startsWith("blob:") || value.startsWith("data:")) return;
+      let url;
+      try {
+        url = new URL(value, window.location.href);
+      } catch (_error) {
+        return;
+      }
+      if (url.origin !== apiOrigin) return;
+      if (!url.searchParams.has("apiKey") && !url.searchParams.has("api_key") && !url.searchParams.has("ms")) return;
+      url.searchParams.delete("apiKey");
+      url.searchParams.delete("api_key");
+      url.searchParams.delete("x-api-key");
+      url.searchParams.delete("ms");
+      Object.entries(params).forEach(([name, paramValue]) => {
+        if (paramValue) url.searchParams.set(name, paramValue);
+      });
+      const next = url.toString();
+      if (next !== node.getAttribute(attr)) node.setAttribute(attr, next);
+    });
   }
 
   function refreshMediaAuth() {
@@ -358,39 +412,56 @@
     mediaAuth.inflight = requestJson("POST", url, { purpose: "media" })
       .then((payload) => {
         if (mediaAuth.key !== forKey) return mediaAuth.mode;
+        mediaAuth.retryMs = 5000;
         const token = String(payload?.token || "").trim();
         if (!token) {
           mediaAuth.mode = "open";
+          mediaAuth.token = "";
+          rewriteLiveMediaUrls();
           return mediaAuth.mode;
         }
         const ttlMs = Math.max(30000, Number(payload?.ttlSeconds || 300) * 1000);
         mediaAuth.mode = "signed";
         mediaAuth.token = token;
         mediaAuth.expiresAtMs = Date.parse(payload?.expiresAt) || Date.now() + ttlMs;
-        if (mediaAuth.timer) clearTimeout(mediaAuth.timer);
         const delay = Math.max(15000, Math.min(ttlMs * 0.6, mediaAuth.expiresAtMs - Date.now() - 30000));
-        mediaAuth.timer = setTimeout(() => { mediaAuth.inflight = null; refreshMediaAuth().catch(() => {}); }, delay);
+        scheduleMediaAuth(delay, () => { refreshMediaAuth().catch(() => {}); });
+        rewriteLiveMediaUrls();
         return mediaAuth.mode;
       })
       .catch((error) => {
-        if (mediaAuth.key === forKey && (error?.status === 404 || error?.status === 405)) {
+        if (mediaAuth.key !== forKey) return mediaAuth.mode;
+        if (error?.status === 404 || error?.status === 405) {
           mediaAuth.mode = "legacy";
+          rewriteLiveMediaUrls();
+          return mediaAuth.mode;
         }
+        const delay = mediaAuth.retryMs || 5000;
+        mediaAuth.retryMs = Math.min(delay * 2, 60000);
+        scheduleMediaAuth(delay, () => { refreshMediaAuth().catch(() => {}); });
         return mediaAuth.mode;
       })
       .finally(() => { mediaAuth.inflight = null; });
     return mediaAuth.inflight;
   }
 
-  // Query params that authenticate a media URL (empty object when none needed).
+  // Query params that authenticate a media URL. The long-lived key is used only
+  // after the server has said it has no /media/token route. Until then, omit auth
+  // rather than put the key in the URL.
   function mediaAuthQuery() {
     const apiKey = getApiKey();
     if (!apiKey) return {};
     if (mediaAuth.key !== apiKey) resetMediaAuth(apiKey);
-    if (mediaAuth.mode === "signed") return { ms: mediaAuth.token };
+    if (mediaAuth.mode === "signed") {
+      if (!mediaAuth.token || mediaAuth.expiresAtMs <= Date.now() + 5000) {
+        refreshMediaAuth().catch(() => {});
+      }
+      return mediaAuth.token && mediaAuth.expiresAtMs > Date.now() ? { ms: mediaAuth.token } : {};
+    }
     if (mediaAuth.mode === "open") return {};
-    if (mediaAuth.mode === "unknown") refreshMediaAuth().catch(() => {});
-    return { apiKey };
+    if (mediaAuth.mode === "legacy") return { apiKey };
+    refreshMediaAuth().catch(() => {});
+    return {};
   }
 
   function toApiAssetUrl(assetPath) {
@@ -1697,5 +1768,9 @@
     updateQuietHours
   };
 
-  document.addEventListener("connection:updated", resetCaches);
+  document.addEventListener("connection:updated", () => {
+    resetMediaAuth(getApiKey());
+    refreshMediaAuth().catch(() => {});
+    resetCaches();
+  });
 })();

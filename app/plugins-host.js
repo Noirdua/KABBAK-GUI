@@ -501,6 +501,7 @@
     } catch (error) {
       restoreRelocated();
       delete document.documentElement.dataset.pluginSkin;
+      document.dispatchEvent(new CustomEvent("kabbak:skin-shell-removing"));
       shellEl.remove();
       throw error;
     }
@@ -643,6 +644,7 @@
         try { shellEl._pluginUnmount(); } catch (_error) {}
       }
       showDefaultChrome(pluginName);
+      document.dispatchEvent(new CustomEvent("kabbak:skin-shell-removing"));
       shellEl?.remove();
       activeSkinId = null;
     }

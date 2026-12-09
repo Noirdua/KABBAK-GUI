@@ -137,8 +137,8 @@
       "app/ui-admin.js?v=20261028-dlc-publish-version-v2"
     ],
     profile: [
-      "app/ui-post-editor.js?v=20261027-enochian-persist",
-      "app/ui-profile.js?v=20261204-journal-save"
+      "app/ui-post-editor.js?v=20261208-sanitize",
+      "app/ui-profile.js?v=20261208-sanitize"
     ]
   };
 

@@ -204,7 +204,8 @@
     if (window.TarotUiLightbox?.isOpen?.() === true) {
       return { kind: "lightbox" };
     }
-    const panel = host.closest(".detail-panel");
+    const panel = host.closest(".detail-panel")
+      || (host.id === "tarot-library-actions" ? actionsHome?.parent?.closest(".detail-panel") : null);
     if (panel) {
       return {
         kind: "element",
@@ -482,9 +483,15 @@
       const hide = !(hasButton && isShown(detailPanel));
       if (slot.hidden !== hide) slot.hidden = hide;
     } else if (actionsHome.parent && host.parentElement !== actionsHome.parent) {
-      const next = actionsHome.next && actionsHome.next.parentNode === actionsHome.parent ? actionsHome.next : null;
-      actionsHome.parent.insertBefore(host, next);
+      restoreTopBarActions();
     }
+  }
+
+  function restoreTopBarActions() {
+    const host = document.getElementById(ACTIONS_HOST_ID);
+    if (!host || !actionsHome?.parent || host.parentElement === actionsHome.parent) return;
+    const next = actionsHome.next && actionsHome.next.parentNode === actionsHome.parent ? actionsHome.next : null;
+    actionsHome.parent.insertBefore(host, next);
   }
 
   function queueTopBarActionsSync() {
@@ -492,6 +499,8 @@
     syncQueued = true;
     window.requestAnimationFrame(syncTopBarActions);
   }
+
+  document.addEventListener("kabbak:skin-shell-removing", restoreTopBarActions);
 
   function startTopBarActionsSync() {
     const observer = new MutationObserver(queueTopBarActionsSync);

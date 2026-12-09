@@ -4,7 +4,7 @@
 (function () {
   "use strict";
 
-  const CACHE_NAME = "kabbak-static-v3";
+  const CACHE_NAME = "kabbak-static-v7";
   let registration = null;
   let lastHttpWarm = { count: 0 };
 
@@ -287,7 +287,8 @@
   async function clearCache() {
     lastHttpWarm = { count: 0 };
     if (!window.caches) return;
-    await caches.delete(CACHE_NAME);
+    const names = await caches.keys();
+    await Promise.all(names.filter((name) => name === CACHE_NAME || name.startsWith("kabbak-static-")).map((name) => caches.delete(name)));
     // Remove any stale worker so the next registration fetches the current
     // sw.js (otherwise an old worker keeps serving its own cache).
     try {
