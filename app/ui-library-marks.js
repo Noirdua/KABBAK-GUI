@@ -282,6 +282,7 @@
     });
     bar.appendChild(actionsBtn);
     host.appendChild(bar);
+    if (typeof queueTopBarActionsSync === "function") queueTopBarActionsSync();
     // The host may have been moved to the phone top bar; fall back to its home panel.
     const detailPanel = host.closest(".detail-panel")
       || homes.get(host)?.parent?.closest(".detail-panel")

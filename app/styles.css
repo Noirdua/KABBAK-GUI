@@ -8075,8 +8075,9 @@
       display: inline-block;
       user-select: none;
     }
-    .iching-font-glyph::before {
-      content: attr(data-glyph);
+    .iching-font-glyph.is-text-glyph::before,
+    .kabbak-symbol-glyph.is-text-glyph::before {
+      content: none;
     }
     .iching-font-glyph--list {
       font-size: 30px;
@@ -20900,10 +20901,7 @@ input.kabbak-editor-input,
     }
 
     /* Phone skin: the detail panel's Actions control lives in the top bar. */
-    html[data-plugin-skin="layout-phone"] .layout-phone-pages .detail-heading > #tarot-library-actions,
-    html[data-plugin-skin="layout-phone"] .layout-phone-pages .detail-heading > .detail-library-actions {
-      display: none;
-    }
+
 
     .kabbak-topbar-actions-slot {
       display: flex;

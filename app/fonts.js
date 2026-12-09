@@ -79,8 +79,9 @@
       return null;
     }
     const element = document.createElement("span");
-    element.className = `kabbak-symbol-glyph ${className || "iching-font-glyph"}`.trim();
+    element.className = `kabbak-symbol-glyph is-text-glyph ${className || "iching-font-glyph"}`.trim();
     element.style.fontFamily = `"${family.family}", sans-serif`;
+    element.textContent = character;
     element.setAttribute("aria-hidden", "true");
     element.dataset.glyph = character;
     return element;
@@ -160,7 +161,7 @@
         if (family.role !== "symbol") {
           continue;
         }
-        const loaded = await fontFileReady(base, family) || await confirmSymbolFont(family.family);
+        const loaded = await confirmSymbolFont(family.family) || await fontFileReady(base, family);
         if (!loaded) {
           continue;
         }
