@@ -5,7 +5,7 @@
  *   so browsers that disable HTTP caching don't redownload on every visit.
  * Precache is triggered manually from Profile > App Cache.
  */
-const CACHE_NAME = "kabbak-static-v7";
+const CACHE_NAME = "kabbak-static-v8";
 
 // Connection bootstrap must always be live so a server-set default reaches new
 // visitors; never cache these.

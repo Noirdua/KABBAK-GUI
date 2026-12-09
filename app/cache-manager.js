@@ -4,7 +4,7 @@
 (function () {
   "use strict";
 
-  const CACHE_NAME = "kabbak-static-v7";
+  const CACHE_NAME = "kabbak-static-v8";
   let registration = null;
   let lastHttpWarm = { count: 0 };
 
