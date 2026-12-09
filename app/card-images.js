@@ -106,13 +106,14 @@
     fit: "inside",
     quality: 82
   };
+  // Warm-ups are card-back only; faces and thumbnails load on demand.
   const defaultDeckWarmupOptions = {
-    includeThumbnails: true,
+    includeThumbnails: false,
     includeFull: false
   };
   const activeDeckWarmupOptions = {
-    includeThumbnails: true,
-    includeFull: true
+    includeThumbnails: false,
+    includeFull: false
   };
   const standardMajorCardNames = [
     "Fool",

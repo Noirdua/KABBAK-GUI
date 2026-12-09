@@ -514,7 +514,8 @@
         imageEl.className = "tarot-deck-variant-image";
         imageEl.src = String(variant?.src || "").trim();
         imageEl.alt = `${String(variant?.label || "Deck").trim()} — ${cardDisplayName || card?.name || "Tarot card"}`;
-        imageEl.loading = "lazy";
+        // The open card's variants are the point of this panel: load them now.
+        imageEl.loading = "eager";
         imageEl.decoding = "async";
 
         const labelEl = document.createElement("span");
