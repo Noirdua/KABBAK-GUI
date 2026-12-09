@@ -389,7 +389,12 @@
         return;
       }
       if (url.origin !== apiOrigin) return;
-      if (!url.searchParams.has("apiKey") && !url.searchParams.has("api_key") && !url.searchParams.has("ms")) return;
+      // URLs built before the media token arrived carry no auth param at all, so
+      // also fix up API media routes that have none; otherwise those images stay
+      // 401 for the whole session.
+      const hasAuthParam = url.searchParams.has("apiKey") || url.searchParams.has("api_key") || url.searchParams.has("ms");
+      const isApiMediaPath = /^\/api\/v1\/(assets|profile)\//.test(url.pathname);
+      if (!hasAuthParam && !isApiMediaPath) return;
       url.searchParams.delete("apiKey");
       url.searchParams.delete("api_key");
       url.searchParams.delete("x-api-key");
