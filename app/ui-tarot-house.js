@@ -845,18 +845,57 @@
     });
   }
 
-  function loadCardImage(url) {
-    return new Promise((resolve) => {
-      if (!url) {
-        resolve(null);
-        return;
-      }
+  function exportImageHeaders(src) {
+    const apiBase = String(window.TarotDataService?.getApiBaseUrl?.() || window.TarotAppConfig?.apiBaseUrl || "")
+      .trim()
+      .replace(/\/+$/, "");
+    const apiKey = String(
+      window.TarotDataService?.getApiKey?.()
+      || window.TarotAppConfig?.getApiKey?.()
+      || ""
+    ).trim();
+    if (!apiBase || !apiKey || !String(src || "").startsWith(apiBase)) {
+      return {};
+    }
+    return { "x-api-key": apiKey };
+  }
 
+  async function loadCardImage(url) {
+    const normalized = String(url || "").trim();
+    if (!normalized) return null;
+    try {
+      const response = await fetch(normalized, {
+        method: "GET",
+        mode: "cors",
+        cache: "force-cache",
+        headers: exportImageHeaders(normalized)
+      });
+      if (response.ok) {
+        const blob = await response.blob();
+        if (blob.size > 0) {
+          const blobUrl = URL.createObjectURL(blob);
+          const image = await new Promise((resolve) => {
+            const node = new Image();
+            node.onload = () => {
+              URL.revokeObjectURL(blobUrl);
+              resolve(node);
+            };
+            node.onerror = () => {
+              URL.revokeObjectURL(blobUrl);
+              resolve(null);
+            };
+            node.src = blobUrl;
+          });
+          if (image) return image;
+        }
+      }
+    } catch (_error) {}
+    return new Promise((resolve) => {
       const image = new Image();
       image.crossOrigin = "anonymous";
       image.onload = () => resolve(image);
       image.onerror = () => resolve(null);
-      image.src = url;
+      image.src = normalized;
     });
   }
 

@@ -6814,32 +6814,77 @@
     });
   }
 
+  function exportImageHeaders(src) {
+    const apiBase = String(window.TarotDataService?.getApiBaseUrl?.() || window.TarotAppConfig?.apiBaseUrl || "")
+      .trim()
+      .replace(/\/+$/, "");
+    const apiKey = String(
+      window.TarotDataService?.getApiKey?.()
+      || window.TarotAppConfig?.getApiKey?.()
+      || ""
+    ).trim();
+    if (!apiBase || !apiKey || !String(src || "").startsWith(apiBase)) {
+      return {};
+    }
+    return { "x-api-key": apiKey };
+  }
+
+  function withMediaAuth(src) {
+    const params = window.TarotDataService?.mediaAuthQuery?.() || {};
+    if (!params || !Object.keys(params).length) {
+      return src;
+    }
+    try {
+      const url = new URL(src, window.location.href);
+      Object.entries(params).forEach(([name, value]) => {
+        if (value) url.searchParams.set(name, value);
+      });
+      return url.toString();
+    } catch (_error) {
+      return src;
+    }
+  }
+
+  async function fetchExportImageBlob(src) {
+    const target = withMediaAuth(src);
+    const headers = exportImageHeaders(target);
+    const attempts = [
+      { credentials: "omit", headers },
+      { credentials: "include", headers }
+    ];
+    for (const attempt of attempts) {
+      try {
+        const response = await fetch(target, {
+          method: "GET",
+          mode: "cors",
+          cache: "force-cache",
+          credentials: attempt.credentials,
+          headers: attempt.headers
+        });
+        if (!response.ok) continue;
+        const blob = await response.blob();
+        if (blob.size > 0) return blob;
+      } catch (_error) {}
+    }
+    return null;
+  }
+
   async function loadCardImage(src) {
     const normalizedSrc = String(src || "").trim();
     if (!normalizedSrc) {
       return null;
     }
 
-    // Export uses blob-backed image URLs so the canvas remains origin-clean.
-    try {
-      const response = await fetch(normalizedSrc, {
-        method: "GET",
-        mode: "cors",
-        credentials: "omit",
-        cache: "default"
-      });
-      if (response.ok) {
-        const blob = await response.blob();
-        if (blob.size > 0) {
-          const blobUrl = URL.createObjectURL(blob);
-          const image = await loadImageElementFromUrl(blobUrl, { revokeOnLoad: true });
-          if (image) {
-            return image;
-          }
-        }
+    // Blob URLs keep the export canvas origin-clean. Deck art is on the API,
+    // so the fetch has to send the key (or the media cookie) or it 401s and
+    // the card is drawn as a name plate.
+    const blob = await fetchExportImageBlob(normalizedSrc);
+    if (blob) {
+      const blobUrl = URL.createObjectURL(blob);
+      const image = await loadImageElementFromUrl(blobUrl, { revokeOnLoad: true });
+      if (image) {
+        return image;
       }
-    } catch (_error) {
-      // Fall through to direct image loading path.
     }
 
     if (isCrossOriginImageSource(normalizedSrc)) {

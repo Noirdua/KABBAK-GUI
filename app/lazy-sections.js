@@ -32,10 +32,10 @@
     ],
     tarotFrame: [
       "node_modules/html2canvas/dist/html2canvas.min.js",
-      "app/ui-tarot-frame.js?v=20261209-frame-drop"
+      "app/ui-tarot-frame.js?v=20261223-frame-export-images"
     ],
     tarotHouse: [
-      "app/ui-tarot-house.js?v=20260923-card-names"
+      "app/ui-tarot-house.js?v=20261223-house-export-images"
     ],
     planets: [
       "app/ui-planets-references.js?v=20260923-shared",
